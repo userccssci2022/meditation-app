@@ -269,9 +269,9 @@ export class Figure {
     const cyc = 2.2 * 2 + 2.2 + 1.1, c = t % cyc;
     if (c < 1.1) return n - 1; if (c < 3.3) return n - 1 + ease((c - 1.1) / 2.2); if (c < 5.5) return n; return n - ease((c - 5.5) / 2.2);
   }
-  play(mode = 'demo', { fps = 60, from = null } = {}) {
+  play(mode = 'demo', { fps = 36, from = null } = {}) {
     this.stop(); this.mode = mode; const t0 = performance.now(); let last = 0; const gap = 1000 / fps - 2;
-    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < gap) return; last = now; this.frame(this.posAt(Math.max(0, now - t0) / 1000, mode)); };
+    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < (mode === 'hold' && now - t0 > 2600 ? 80 : gap)) return; last = now; this.frame(this.posAt(Math.max(0, now - t0) / 1000, mode)); };
     this.raf = requestAnimationFrame(loop);
   }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }

@@ -5,7 +5,8 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
 - **Breathe**: gentle, extended exhale, equal, box and more, or set every phase yourself
 - **Meditate**: mindfulness, body scan, morning, evening, stress release and silent, from 1 minute up
-- **Sound**: 11 layers you can blend, save as mixes and carry through any session
+- **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
+- **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
 - **Sessions**: chain stretching, breathing, meditation and rest into one routine
 
 ## Put it online
@@ -22,7 +23,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 
 1. Open the address in **Safari**.
 2. Share → **Add to Home Screen** → Add.
-3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 13 MB). Settings says "Everything is saved" when it can run offline.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 22 MB; the second voice adds about 7 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
 
 The Home Screen app and the Safari tab may keep separate data. Use Settings → backup to move it, and make a backup now and then, because clearing website data removes your history.
 
@@ -31,6 +32,9 @@ The Home Screen app and the Safari tab may keep separate data. Use Settings → 
 - STILL asks the screen to stay awake during a session. Low Power Mode or an older iOS can refuse.
 - Sound may keep playing with the screen locked, but iOS can stop any web app in the background, and a call or another app can interrupt it. STILL restarts the sound when you return, or asks for one tap.
 - After the page has been frozen, stretching and breathing wait for you, paused. A meditation keeps real time.
+
+- While the page is hidden STILL has about 45 minutes of sound already queued. If iOS lets it run on longer than that without waking the page, layers fade out until you return.
+- Safari has no public vibration feature for web apps. The taps use a system switch on recent iOS versions and simply do nothing where that is not available.
 
 ## Run it locally
 
@@ -48,10 +52,10 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/engine.js` | turns a session into timed steps, driven by the clock |
 | `js/audio.js` | sound layers, bells, voice, interruption recovery |
 | `js/player.js`, `js/views.js` | session player and the other screens |
-| `js/figure.js`, `js/scenes.js`, `js/flower.js` | drawn figure, landscapes, breathing guide |
+| `js/figure.js`, `js/place.js`, `js/palette.js`, `js/guide.js`, `js/scenes.js` | drawn figure, living landscapes and their colours, breathing guide, icons |
 | `js/store.js` | saved data (localStorage, copied to IndexedDB) |
 
-If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` and `index-voice.sh` make the recordings.
+If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` (`SECOND=1` for the second voice) and `index-voice.sh` make the recordings. `tools/build-ambient.py` cuts the nature recordings into the chapters the app shuffles.
 
 ## Tests
 
@@ -59,6 +63,7 @@ If you change a spoken line and don't re-record it, that line uses the phone's o
 node tests/engine.test.mjs           # timing of every routine, sitting and pattern
 node tests/e2e.js [part,part]        # drives every screen, timer and saved item
 node tests/audio.js <outdir>         # records and measures what the sound engine really plays
+node tests/engine-audio.js            # all layers at full, a locked phone, the sleep timer, both voices
 node tests/offline.js                # runs with the server gone, then takes an update
 node tests/shots.js <outdir> dark 375 667
 ```

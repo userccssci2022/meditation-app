@@ -38,7 +38,7 @@ function build() {
   g.amb.connect(g.duck); g.duck.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
   g.send.connect(rev); rev.connect(revOut); revOut.connect(g.duck);
   g.master.connect(g.limiter); g.limiter.connect(ctx.destination);
-  ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); };
+  ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
   return ctx;
 }
 function impulse(sec) {

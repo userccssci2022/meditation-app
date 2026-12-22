@@ -81,10 +81,10 @@ function paint(kind, W, H, dark, small) {
 /** <still-place kind="night" live> */
 export class Place extends HTMLElement {
   connectedCallback() {
-    if (this.cv) return; this.setAttribute('aria-hidden', 'true'); this.cv = document.createElement('canvas'); this.append(this.cv); this.x = this.cv.getContext('2d'); this.t0 = performance.now() - 4000; this.fx = {}; this.f = {}; this.gust = .4;
-    this.ro = new ResizeObserver(() => this.fit()); this.ro.observe(this); if (this.live) { this.io = new IntersectionObserver((e) => { this.seen = e[0].isIntersecting; this.run(); }); this.io.observe(this); }
+    if (this.cv) return; this.setAttribute('aria-hidden', 'true'); this.cv = document.createElement('canvas'); this.append(this.cv); this.x = this.cv.getContext('2d'); this.t0 = performance.now() - 4000; this.fx = {}; this.f = {};
+    this.ro = new ResizeObserver(() => this.fit()); this.ro.observe(this); if (this.live) { this.io = new IntersectionObserver((e) => { this.seen = e.at(-1).isIntersecting; this.run(); }); this.io.observe(this); }
   }
-  disconnectedCallback() { this.ro?.disconnect(); this.io?.disconnect(); cancelAnimationFrame(this.raf); this.raf = 0; if (this.cv) { this.cv.width = this.cv.height = 1; this.cv.remove(); this.cv = null; } }
+  disconnectedCallback() { this.ro?.disconnect(); this.io?.disconnect(); cancelAnimationFrame(this.raf); clearTimeout(this.tm); this.raf = this.tm = 0; for (const c of this.querySelectorAll('canvas')) c.width = c.height = 1; this.replaceChildren(); this.cv = this.art = null; }
   static mix = null;
   static get observedAttributes() { return ['kind']; }
   attributeChangedCallback(_, a, b) { if (this.cv && a !== b) { this.art = null; this.fit(); } }
@@ -92,29 +92,41 @@ export class Place extends HTMLElement {
   get kind() { const k = this.getAttribute('kind'); return PLACE[k] ? k : 'day'; }
   fit() {
     const w = this.clientWidth, h = this.clientHeight; if (!w || !h || !this.cv) return; const d = Math.min(devicePixelRatio || 1, 2), small = h < 130, W = Math.round(w * d), H = Math.round(h * d), dark = isDark();
-    if (this.art && this.cv.width === W && this.cv.height === H && this.dark === dark) return; this.dark = dark; this.cv.width = W; this.cv.height = H; this.small = small; this.art = paint(this.kind, W, H, dark, small); this.seeds(); this.draw(performance.now()); this.run();
+    if (this.art && this.W === W && this.H === H && this.dark === dark) return; Object.assign(this, { W, H, dark, small, art: paint(this.kind, W, H, dark, small) }); this.seeds();
+    if (small) { this.replaceChildren(this.cv); this.cv.width = W; this.cv.height = H; this.draw(0); return; }
+    // Four sheets: sky and far ridges, drifting mist, the near ground, and a light top sheet for what moves. Only the last is redrawn.
+    const { front, mist, P, c } = this.art, near = cv(W, H), top = cv(W * .75, H * .75), k = this.kind; this.cv.width = W; this.cv.height = H; near.getContext('2d').drawImage(front, 0, 0); this.d = top.getContext('2d');
+    const bank = (m, y, a, sec) => { const b = cv(m.width, m.height / 2), x = b.getContext('2d'); x.drawImage(m, 0, 0, b.width / 2, b.height); x.drawImage(m, b.width / 2, 0, b.width / 2, b.height); b.className = 'mist'; b.style.cssText = `top:${y * 100}%;opacity:${a};animation-duration:${sec}s;animation-delay:-${sec * .37}s`; return b; };
+    this.replaceChildren(this.cv, ...(k === 'studio' ? [] : [bank(mist[0], P.hz - .06, .8, 420)]), near, ...(P.water || ['stone', 'studio'].includes(k) ? [] : [bank(mist[1], k === 'reeds' ? .6 : .66, .5, 260)]), top); this.under(true); this.move(performance.now()); this.run();
   }
   seeds() { const r = rng(77); this.S = { blades: Array.from({ length: 46 }, () => [r(), r(), r(), r(), r()]), drops: Array.from({ length: 90 }, () => [r(), r(), r()]), motes: Array.from({ length: 26 }, () => [r(), r(), r(), r()]), glints: Array.from({ length: 54 }, () => [r(), r(), r(), r()]), birds: Array.from({ length: 5 }, () => [r(), r(), r()]) }; }
-  /** still: paint once. Otherwise about 30 frames a second, and only while visible and not underneath a session. */
-  run() { cancelAnimationFrame(this.raf); this.raf = 0; if (!this.live || !this.seen || !this.art || document.documentElement.dataset.calm === '1') return; const gap = document.documentElement.dataset.eco === '1' ? 125 : 31; const loop = (t) => { this.raf = requestAnimationFrame(loop); if (t - (this.last || 0) < gap || document.hidden || this.closest('[inert]')) return; this.last = t; this.draw(t); }; this.raf = requestAnimationFrame(loop); }
-  set light(k) { this._k = k; if (!this.raf && this.art) { const n = Math.round(k * 200); if (n !== this.kn) { this.kn = n; this.draw(performance.now()); } } }
-  set weather(fx) { this.fx = fx || {}; if (!this.raf && this.art) this.draw(performance.now()); }
+  /** Slow scenes need few frames. Nothing runs while hidden, off screen, beneath a session, or with reduced motion. */
+  run() {
+    cancelAnimationFrame(this.raf); clearTimeout(this.tm); this.raf = this.tm = 0; const root = document.documentElement.dataset; if (!this.live || !this.seen || !this.art || this.small || root.calm === '1') return;
+    const gap = root.eco === '1' ? 160 : { studio: 90, stone: 66 }[this.kind] || 42; const step = () => { this.raf = requestAnimationFrame((t) => { const off = document.hidden || this.closest('[inert]'); if (!off) this.move(t); this.tm = setTimeout(step, off ? 700 : this.closest('.idle') ? 190 : gap - 9); }); }; this.classList.add('drifting'); step();
+  }
+  get idle() { return !this.raf && !this.tm; }
+  set light(k) { this._k = k; const n = Math.round(k * 400); if (n !== this.kn && this.art && !this.small) { this.kn = n; this.under(true); if (this.idle) this.move(performance.now()); } }
+  set weather(fx) { this.fx = fx || {}; if (this.idle && this.art) this.small ? this.draw(0) : this.move(performance.now()); }
+  under(force) { // sky, light and far ridges: again only when the light has moved or rain has dimmed it
+    const n = Math.round((this.f.rain || 0) * 12); if (!force && n === this.dimmed) return; this.dimmed = n; const { sky, back } = this.art, x = this.x; x.globalAlpha = 1; x.drawImage(sky, 0, 0); this.sunlight(x, this.W, this.H); x.drawImage(back, 0, 0);
+  }
+  sunlight(x, W, H) {
+    const { c, P } = this.art, [sx, sy, sr] = this.sun(), X = sx * W, Y = sy * H, R = sr * Math.min(W, H * .62); if (!R) return;
+    const g = x.createRadialGradient(X, Y, R * .6, X, Y, R * 4.4), dim = 1 - .55 * (this.f.rain || 0); g.addColorStop(0, rgba(c[2], (P.moon ? .3 : .42) * dim)); g.addColorStop(.35, rgba(c[2], .13 * dim)); g.addColorStop(1, rgba(c[2], 0)); x.fillStyle = g; x.fillRect(X - R * 5, Y - R * 5, R * 10, R * 10); x.globalAlpha = dim;
+    if (P.moon) { x.fillStyle = rgba(c[2]); x.beginPath(); x.arc(X, Y, R, -2.2, 1.55); x.bezierCurveTo(X + R * .75, Y + R * .6, X + R * .45, Y - R * .72, X + Math.cos(-2.2) * R, Y + Math.sin(-2.2) * R); x.fill(); }
+    else { const d = x.createLinearGradient(0, Y - R, 0, Y + R); d.addColorStop(0, rgba(c[2])); d.addColorStop(1, rgba(blend(c[2], c[1], .5))); x.fillStyle = d; x.beginPath(); x.arc(X, Y, R, 0, TAU); x.fill(); } x.globalAlpha = 1;
+  }
   sun() { const { P } = this.art, k = this._k; let [x, y, r] = P.sun; if (k !== undefined && k !== null) { if (this.kind === 'evening') y = .27 + .29 * k; else if (P.moon) { x = .16 + .66 * k; y = .4 - .24 * Math.sin(Math.PI * (.15 + .7 * k)); } else { x = .14 + .68 * k; y = P.hz - .06 - (P.hz - .2) * Math.sin(Math.PI * (.08 + .72 * k)); } } return [x, y, r]; }
-  draw(now) {
-    if (this.hasAttribute('wx') && Place.mix) this.fx = Place.mix();
-    const { sky, back, front, mist, c, P } = this.art, x = this.x, W = this.cv.width, H = this.cv.height, u = Math.min(W, H * .62), t = (now - this.t0) / 1000, k = this.kind; for (const i in this.fx) this.f[i] = mixn(this.f[i] || 0, this.fx[i] || 0, this.raf ? .05 : 1); for (const i in this.f) if (!(i in this.fx)) this.f[i] *= this.raf ? .95 : 0; const fx = this.f;
-    const breeze = .5 + .5 * Math.sin(t * .21) * Math.sin(t * .083 + 1), wind = .35 + breeze * .55 + (fx.wind || 0) * 1.5; x.globalAlpha = 1; x.drawImage(sky, 0, 0);
-    const [sx, sy, sr] = this.sun(), X = sx * W, Y = sy * H, R = sr * u;
-    if (R) { const pulse = 1 + .03 * Math.sin(t * .5), g = x.createRadialGradient(X, Y, R * .6, X, Y, R * 4.4 * pulse), dim = 1 - .55 * (fx.rain || 0); g.addColorStop(0, rgba(c[2], (P.moon ? .3 : .42) * dim)); g.addColorStop(.35, rgba(c[2], .13 * dim)); g.addColorStop(1, rgba(c[2], 0)); x.fillStyle = g; x.fillRect(X - R * 5, Y - R * 5, R * 10, R * 10); x.globalAlpha = dim;
-      if (P.moon) { x.fillStyle = rgba(c[2]); x.beginPath(); x.arc(X, Y, R, -2.2, 1.55); x.bezierCurveTo(X + R * .75, Y + R * .6, X + R * .45, Y - R * .72, X + Math.cos(-2.2) * R, Y + Math.sin(-2.2) * R); x.fill(); }
-      else { const d = x.createLinearGradient(0, Y - R, 0, Y + R); d.addColorStop(0, rgba(c[2])); d.addColorStop(1, rgba(blend(c[2], c[1], .5))); x.fillStyle = d; x.beginPath(); x.arc(X, Y, R, 0, TAU); x.fill(); } x.globalAlpha = 1; }
-    if (fx.flash) { x.fillStyle = rgba('#FFF6E2', fx.flash * .35); x.fillRect(0, 0, W, H); }
-    x.drawImage(back, 0, 0);
+  draw() { const { sky, back, front } = this.art, x = this.x; x.drawImage(sky, 0, 0); this.sunlight(x, this.W, this.H); x.drawImage(back, 0, 0); x.drawImage(front, 0, 0); this.living(x, this.W, this.H, 4); }
+  move(now) {
+    if (this.hasAttribute('wx') && Place.mix) this.fx = Place.mix(); const ease = this.idle ? 1 : .06; for (const i of new Set([...Object.keys(this.fx), ...Object.keys(this.f)])) { this.f[i] = mixn(this.f[i] || 0, this.fx[i] || 0, ease); if (this.f[i] < .004 && !this.fx[i]) delete this.f[i]; }
+    this.under(); const x = this.d, { width: W, height: H } = x.canvas; x.clearRect(0, 0, W, H); this.living(x, W, H, (now - this.t0) / 1000);
+  }
+  living(x, W, H, t) {
+    const { c, P } = this.art, k = this.kind, fx = this.f, breeze = .5 + .5 * Math.sin(t * .21) * Math.sin(t * .083 + 1), wind = .35 + breeze * .55 + (fx.wind || 0) * 1.5, [sx, , sr] = this.sun(); x.globalAlpha = 1;
     if (!this.small && ['morning', 'day', 'hills'].includes(k)) this.birds(x, W, H, t, c);
-    if (mist) { const m = mist[0], ox = ((t * .0022 * (1 + wind)) % 1) * m.width; x.globalAlpha = .8 + .5 * Math.min(.4, fx.rain || 0); const y = H * (P.hz - .06); x.drawImage(m, -ox, y); x.drawImage(m, m.width - ox, y); x.globalAlpha = 1; }
-    x.drawImage(front, 0, 0);
-    if (P.water) this.water(x, W, H, t, c, P, X, R, fx);
-    if (mist && !P.water && k !== 'stone') { const m = mist[1], ox = m.width - ((t * .0036 * (1 + wind)) % 1) * m.width; x.globalAlpha = .5; const y = H * (k === 'reeds' ? .6 : .66); x.drawImage(m, -ox, y); x.drawImage(m, m.width - ox, y); x.globalAlpha = 1; }
+    if (P.water) this.water(x, W, H, t, c, P, sx * W, sr * Math.min(W, H * .62), fx);
     if (k === 'night' || k === 'evening') this.grass(x, W, H, t, wind, c, this.small ? 10 : 24, 1.01, .2, 0);
     if (k === 'morning' || k === 'hills') this.grass(x, W, H, t, wind, c, this.small ? 0 : 30, 1.02, .11, 1);
     if (k === 'reeds') { this.grass(x, W, H, t * .9, wind, [...c.slice(0, 6), rgbaHex(blend(c[4], c[5], .4)), c[7]], this.small ? 9 : 22, .86, .34, 2); this.grass(x, W, H, t, wind, c, this.small ? 9 : 26, 1.03, .5, 3); }
@@ -130,7 +142,7 @@ export class Place extends HTMLElement {
   grass(x, W, H, t, wind, c, n, base, len, mode) { // each blade leans with a gust that crosses the frame
     const col = [rgba(c[6]), rgba(blend(c[6], c[5], .4))]; for (let i = 0; i < n; i++) { const [a, b, d, e, g] = this.S.blades[(i * (mode + 1) + mode * 7) % 46]; let p = (i + a * .8) / n; if (mode === 0) p = p < .5 ? p * .62 : 1 - (1 - p) * .5; const px = p * W, h = H * len * (.45 + b * .7), gu = Math.sin(t * .8 - p * 4 + e) * .5 + Math.sin(t * 1.7 + g * 6) * .18, l = h * (.16 + d * .2 + gu * .12 * wind + wind * .05), y = H * base, w = Math.max(1, H * (.0016 + e * .0018)) * (mode === 1 ? .8 : 1); x.fillStyle = col[i % 2]; x.beginPath(); x.moveTo(px - w, y); x.quadraticCurveTo(px + l * .12, y - h * .62, px + l, y - h); x.quadraticCurveTo(px + l * .2 + w * 1.6, y - h * .55, px + w, y); x.fill();
       if (mode >= 2 && g > .42) { const an = Math.atan2(l * .85, h * .5), pl = H * (mode === 3 ? .06 : .038) * (.7 + a * .6); x.save(); x.translate(px + l, y - h); x.rotate(an); x.strokeStyle = rgba(blend(c[7], '#FFF3DD', .45), mode === 3 ? .85 : .5); x.lineWidth = Math.max(.7, H * .0013); for (let j = 0; j < 9; j++) { const q = j / 9; x.beginPath(); x.moveTo(0, -pl * q); x.quadraticCurveTo(pl * .1 * (j % 2 ? 1 : -1), -pl * (q + .2), pl * (.16 * (j % 2 ? 1 : -1) + .13 + gu * .07) * (1 - q * .6), -pl * (q + .34)); x.stroke(); } x.restore(); } } }
-  willow(x, W, H, t, wind, c) { x.lineCap = 'round'; const n = 9; for (let i = 0; i < n; i++) { const [a, b, d, e] = this.S.blades[i], px = W * (.76 + i / n * .3), h = H * (.13 + b * .16), sw = Math.sin(t * .6 + a * 5 - i * .3) * wind * .06 + .02, ex = px + h * sw * 2.2; x.strokeStyle = rgba(c[6], .8); x.lineWidth = H * .0011; x.beginPath(); x.moveTo(px, -4); x.quadraticCurveTo(px + h * sw * .4, h * .6, ex, h); x.stroke(); x.fillStyle = rgba(blend(c[6], c[5], d * .6), .85); for (let j = 1; j < 15; j++) { const q = .16 + j / 15 * .84, lx = px + (h * sw * .8) * q * (1 - q) + (ex - px) * q * q, ly = h * q, s = j % 2 ? 1 : -1, z = H * .0115 * (1.1 - q * .45); x.beginPath(); x.moveTo(lx, ly); x.quadraticCurveTo(lx + s * z * .75, ly + z * .2, lx + s * z * .62, ly + z * 1.35); x.quadraticCurveTo(lx + s * z * .05, ly + z * .8, lx, ly); x.fill(); } } }
+  willow(x, W, H, t, wind, c) { x.lineCap = 'round'; const n = 9; for (let i = 0; i < n; i++) { const [a, b, d, e] = this.S.blades[i], px = W * (.76 + i / n * .3), h = H * (.13 + b * .16), sw = Math.sin(t * .6 + a * 5 - i * .3) * wind * .06 + .02, ex = px + h * sw * 2.2; x.strokeStyle = rgba(c[6], .8); x.lineWidth = H * .0011; x.beginPath(); x.moveTo(px, -4); x.quadraticCurveTo(px + h * sw * .4, h * .6, ex, h); x.stroke(); x.fillStyle = rgba(blend(c[6], c[5], d * .6), .85); for (let j = 1; j < 15; j++) { const q = .16 + j / 15 * .84, lx = px + (h * sw * .8) * q * (1 - q) + (ex - px) * q * q, ly = h * q, s = j % 2 ? 1 : -1, z = H * .0115 * (1.1 - q * .45); if (ly < H * .105) continue; x.beginPath(); x.moveTo(lx, ly); x.quadraticCurveTo(lx + s * z * .75, ly + z * .2, lx + s * z * .62, ly + z * 1.35); x.quadraticCurveTo(lx + s * z * .05, ly + z * .8, lx, ly); x.fill(); } } }
   shade(x, W, H, t, wind) { // the shadow of a maple branch wanders over the gravel
     x.save(); x.translate(W * 1.02, H * .4); x.rotate(-.42 + Math.sin(t * .35) * .014 * (1 + wind)); x.fillStyle = `rgba(38,38,30,${this.dark ? .3 : .13})`; const L = u2(W, H) * 1.05; x.strokeStyle = x.fillStyle; x.lineWidth = L * .012; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(-L * .5, L * .1, -L * .95, L * .32); x.stroke(); for (let i = 0; i < 17; i++) { const [a, b, d, e] = this.S.blades[i], q = .12 + i / 17 * .88, px = -L * .95 * q, py = L * (.06 * q + .27 * q * q) + (b - .5) * L * .2, z = L * (.035 + d * .03); x.save(); x.translate(px, py); x.rotate(a * 5 + Math.sin(t * .9 + e * 7) * .12 * wind); x.beginPath(); for (let j = 0; j < 10; j++) { const an = -Math.PI / 2 + (j / 9 - .5) * 4.4, rr = j % 2 ? z * .42 : z * (1.15 - Math.abs(j / 9 - .5) * .7); x.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); } x.closePath(); x.fill(); x.restore(); } x.restore(); }
   room(x, W, H, t, wind, c, P) { // window light slides across the wall, with the shadow of leaves outside
