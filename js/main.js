@@ -12,7 +12,7 @@ function show() {
   const [, name = 'today', arg = ''] = (location.hash || '#/today').slice(1).split('/'), [view, tab] = ROUTES[name] || ROUTES.today, key = name + arg;
   if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), 260); }
   $$('.sheet').forEach((s) => $('.x', s).click());
-  const el = document.createElement('div'); el.className = 'view v-' + name; $('#main').append(el); cur = { el, view, arg, key, name };
+  const el = document.createElement('div'); el.className = 'view v-' + name; document.body.dataset.full = ['sit', 'breathe'].includes(name) ? '1' : ''; $('#main').append(el); cur = { el, view, arg, key, name };
   view.enter?.(arg); wire(el, Object.fromEntries(Object.entries(view.on).map(([k, f]) => [k, (a, b, e) => f(a, b, e, arg)]))); draw(); if (['today', 'stretch', 'sound'].includes(name)) el.scrollTop = scrolls[key] || 0;
   $$('#tabs button').forEach((b) => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); document.title = name === 'today' ? 'STILL' : `${name[0].toUpperCase() + name.slice(1)} · STILL`;
 }

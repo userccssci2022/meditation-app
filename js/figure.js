@@ -228,7 +228,7 @@ export class Figure {
     this.J = this.spec.p.map((p) => solve(p, this.view));
     this.raf = 0; this.mode = 'demo'; this.cx = 160; this.sw = 128;
     this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    this.svg.setAttribute('viewBox', this.spec.vb || this.box()); this.svg.setAttribute('class', 'fig'); this.svg.setAttribute('aria-hidden', 'true');
+    this.svg.setAttribute('viewBox', this.spec.vb || this.box()); this.svg.setAttribute('class', 'fig'); this.svg.setAttribute('aria-hidden', 'true'); this.svg.setAttribute('preserveAspectRatio', 'xMidYMax meet');
     el.replaceChildren(this.svg);
     this.setMirror(mirror);
     this.frame(at ?? this.spec.p.length - 1);

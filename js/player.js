@@ -1,8 +1,9 @@
 // Full-screen session player: stretching, breathing, sitting and resting share one engine and one timeline.
 import { $, $$, esc, clock, toast, mins, sheet } from './ui.js';
-import { icon, scene, skyIsDark } from './scenes.js';
+import { icon } from './scenes.js';
+import { place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
-import { Flower, WORDS } from './flower.js';
+import { guide, WORDS } from './guide.js';
 import { EX } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS } from './data/sessions.js';
 import { compile, Engine, breathAt, planLines, STAGE_NAMES } from './engine.js';
@@ -62,15 +63,15 @@ class Player {
   sceneOf(s) { if (s.scene) return s.scene; const st = this.plan.stages[s.stage]; return MEDITATIONS[st.t === 'rest' ? 'rest' : st.kind || 'mindful'].scene; }
   build(mode, sk, st) {
     this.fig?.stop(); this.fig = null; const d = document.createElement('div'); d.className = 'scenebox ' + mode;
-    d.innerHTML = mode === 'move' ? `<div class="figwrap"><div class="figbox"></div><i class="hold"></i></div><div class="info"><p class="over"></p><h1></h1><p class="instr"></p></div><div class="count"><span class="num" role="timer"></span><span class="unit"></span><button class="more" data-p="more" hidden>+15 s</button></div><div class="nextup"></div>`
-      : mode === 'breath' ? `<div class="flowerbox"></div><div class="bword"><h1></h1><span class="num"></span></div><p class="foot"></p>`
-      : `${scene(sk)}<div class="sitinfo"><p class="over"></p><span class="num" role="timer"></span></div><p class="caption"></p>`;
+    d.innerHTML = mode === 'move' ? `<div class="figwrap room">${place('studio', { live: true })}<div class="figbox"></div><i class="hold"></i></div><div class="info"><p class="over"></p><h1></h1><p class="instr"></p></div><div class="count"><span class="num" role="timer"></span><span class="unit"></span><button class="more" data-p="more" hidden>+15 s</button></div><div class="nextup"></div>`
+      : mode === 'breath' ? `<div class="full tidebox"></div><div class="bword"><h1></h1><span class="num"></span></div><p class="foot"></p>`
+      : `${place(sk, { live: true, wx: true })}<div class="sitinfo"><p class="over"></p><span class="num" role="timer"></span></div><p class="caption"></p>`;
     const old = st.lastElementChild; st.append(d); if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 900); } this.box = d;
-    if (mode === 'breath') this.flower = new Flower($('.flowerbox', d)); if (mode === 'sit') { this.light = $('.light', d); const c = this.light?.firstElementChild; this.glim = $('.glim', d); this.lx = c ? +c.getAttribute('cx') : 0; this.ly = c ? +c.getAttribute('cy') : 0; }
+    if (mode === 'breath') this.flower = guide(S.settings.guide, $('.tidebox', d), $('.bword', d), { low: .7, high: .34 }); this.land = mode === 'sit' ? $('still-place', d) : null;
   }
   set_move(s) {
     const b = this.box, e = EX[s.ex], live = s.type === 'move', side = s.type === 'switch' ? 1 : s.side || 0; if (!e) return;
-    const f = $('.figbox', b); const fk = s.ex; if (this.figEx !== fk || !this.fig || this.fig.el !== f) { this.fig?.stop(); f.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: calm() ? 0 : 500, easing: 'ease-out' }); this.fig = new Figure(f, s.ex, { mirror: side === 1 }); this.figEx = fk; } this.fig.setMirror(side === 1);
+    const f = $('.figbox', b); const fk = s.ex; if (this.figEx !== fk || !this.fig || this.fig.el !== f) { this.fig?.stop(); f.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: calm() ? 0 : 500, easing: 'ease-out' }); this.fig = new Figure(f, s.ex, { mirror: side === 1 }); this.figEx = fk; b.classList.toggle('mat0', (this.fig.spec.props || []).some((p) => p[0] === 'topmat')); } this.fig.setMirror(side === 1);
     const n = this.fig.J.length - 1, eco = S.settings.battery; if (calm()) { this.fig.stop(); this.fig.frame(live && !e.flow ? n : n); } else if (live && !e.flow) { this.fig.play('hold', { fps: eco ? 20 : 60 }); if (eco) setTimeout(() => { if (this.fig?.mode === 'hold') this.fig.stop(); }, 3200); } else this.fig.play('demo', { fps: eco ? 24 : 60 });
     const w = e.sides === 2 ? (side ? 'Left side' : 'Right side') : ''; $('.over', b).textContent = { lead: s.first ? 'Get ready' : 'Next, stretching', gap: 'Coming up', switch: 'Change sides', move: w || (e.flow ? 'Keep moving' : 'Hold') }[s.type]; $('h1', b).textContent = e.name; $('.live', this.el).textContent = `${$('.over', b).textContent}. ${e.name}`;
     const nx = this.plan.steps.slice(s.i + 1).find((x) => x.type === 'move' && x.ex !== s.ex && x.stage === s.stage) , ns = !nx && this.plan.stages[s.stage + 1], nu = $('.nextup', b);
@@ -105,14 +106,14 @@ class Player {
     if (this.mode === 'breath') { $('.foot', b).textContent = !run && e.state === 'paused' ? 'Paused' : s.type === 'lead' ? `Starting in ${Math.max(1, Math.ceil(left))}` : `${this.pname}  ·  ${clock(left)} left`; if (s.type === 'breath' && run) this.breathCues(s, u); }
     if (this.mode === 'sit') { $('.num', b).textContent = s.type === 'lead' ? Math.max(1, Math.ceil(left)) : clock(left); this.moveLight(s, u); }
   }
-  moveLight(s, u) { if (!this.light) return; const k = s.type === 'lead' ? 0 : Math.min(1, u / s.dur), night = ['night', 'evening'].includes(this.sceneOf(s)); const sink = this.sceneOf(s) === 'evening', x = 118 + 164 * k, y = sink ? this.ly - 90 + 170 * k : 330 - Math.sin(Math.PI * (.12 + .7 * k)) * 215; this.light.style.transform = `translate(${(x - this.lx).toFixed(1)}px,${(y - this.ly).toFixed(1)}px)`; if (this.glim) this.glim.style.transform = `translateX(${(x - this.lx).toFixed(1)}px)`; }
+  moveLight(s, u) { if (this.land) this.land.light = s.type === 'lead' ? 0 : Math.min(1, u / s.dur); } // the sun or moon crosses the sky once per sitting
   breathCues(s, u) {
     const c = breathAt(s.phases, s.cycle, u), end = s.dur; if (this.bkey === -1) this.sound(c, 0); this.bkey = c.key;
     if (c.left < 1.1 && this.nextCue !== c.key + 1 && u + c.left < end - .5) { this.nextCue = c.key + 1; const n = s.phases[(c.i + 1) % s.phases.length]; this.sound({ kind: n[0], dur: n[1], key: c.key + 1 }, c.left); }
   }
   sound(c, delay) { this.cues = this.cues.filter((x) => x && x.at > (A.audioState().time - 20)); const k = A.breathCue(S.settings.breathCue, c.kind, c.dur, delay); if (k) this.cues.push(k); if (S.settings.breathVoice && c.dur >= 2.4) { const w = { in: 'Breathe in.', out: 'Breathe out.', hold: 'Hold softly.', rest: 'Rest.' }[c.kind]; if (w) setTimeout(() => { if (this.eng.state === 'running' && this.eng.step.type === 'breath') A.say(w); }, delay * 1000); } }
   frame(now) {
-    this.raf = requestAnimationFrame((t) => this.frame(t)); if (this.mode !== 'breath' || !this.flower || document.hidden) return; if (S.settings.battery && now - (this.lastF || 0) < 45) return; this.lastF = now; const e = this.eng, s = e.step; if (!s) return; const u = e.pos() - s.t0;
+    this.raf = requestAnimationFrame((t) => this.frame(t)); if (this.mode !== 'breath' || !this.flower || document.hidden) return; if (now - (this.lastF || 0) < (S.settings.battery ? 70 : 24)) return; this.lastF = now; const e = this.eng, s = e.step; if (!s) return; const u = e.pos() - s.t0;
     if (s.type === 'lead') { this.flower.set(.05 + .04 * Math.sin(now / 900), null, calm()); $('.num', this.box).textContent = ''; return; }
     const c = breathAt(s.phases, s.cycle, u); this.flower.set(c.v, (u % s.cycle) / s.cycle, calm()); const w = WORDS[c.kind], h = $('h1', this.box); if (this.word !== c.key || h.textContent !== w) { this.word = c.key; h.textContent = w; if (!calm()) h.animate?.([{ opacity: 0 }, { opacity: 1 }], 350); } const n = c.dur >= 2 ? Math.max(1, Math.ceil(c.left - .02)) : ''; const el = $('.num', this.box); if (el.textContent !== String(n)) el.textContent = n;
   }
@@ -125,7 +126,7 @@ class Player {
   log(credit) { const sec = Math.round(Object.values(credit).reduce((a, b) => a + b, 0)); if (sec < 45 || this.logged) return sec; this.logged = true; S.hist.push({ id: uid(), t: Date.now(), sec, name: this.session.name, by: Object.fromEntries(Object.entries(credit).filter((x) => x[1] >= 1).map(([k, v]) => [k, Math.round(v)])) }); save(); return sec; }
   finish(credit) {
     const sec = Object.values(credit).reduce((a, b) => a + b, 0), used = Object.entries(credit).filter((x) => x[1] >= 20), ref = this.session.ref; this.fig?.stop(); this.wakeOff(); this.touch(); this.key0 = 'end'; this.mode = 'end'; this.el.dataset.mode = 'end'; this.el.classList.remove('idle', 'paused'); const sk = this.session.scene || 'evening'; this.el.classList.toggle('onnight', skyIsDark(sk));
-    const d = document.createElement('div'); d.className = 'scenebox end'; d.innerHTML = `${scene(sk)}<div class="endinfo"><p class="over">${esc(this.session.name)}</p><h1>${sec >= 45 ? `${Math.max(1, Math.round(sec / 60))} ${Math.round(sec / 60) > 1 ? 'minutes' : 'minute'},<br>well spent.` : 'That was a short one.'}</h1></div><div class="endpanel">${used.length > 1 ? `<p class="parts">${used.map(([k, v]) => `<span><b>${Math.max(1, Math.round(v / 60))}</b> ${STAGE_NAMES[k].toLowerCase()}</span>`).join('')}</p>` : ''}${weekGrass(week())}<div class="two"><button class="btn" data-p="done">Done</button>${ref ? `<button class="ib heart" data-p="fav" aria-label="Favourite" aria-pressed="${isFav(ref)}">${icon('heart')}</button>` : ''}</div></div>`;
+    const d = document.createElement('div'); d.className = 'scenebox end'; d.innerHTML = `${place(sk, { live: true, wx: true })}<div class="endinfo"><p class="over">${esc(this.session.name)}</p><h1>${sec >= 45 ? `${Math.max(1, Math.round(sec / 60))} ${Math.round(sec / 60) > 1 ? 'minutes' : 'minute'},<br>well spent.` : 'That was a short one.'}</h1></div><div class="endpanel">${used.length > 1 ? `<p class="parts">${used.map(([k, v]) => `<span><b>${Math.max(1, Math.round(v / 60))}</b> ${STAGE_NAMES[k].toLowerCase()}</span>`).join('')}</p>` : ''}${weekGrass(week())}<div class="two"><button class="btn" data-p="done">Done</button>${ref ? `<button class="ib heart" data-p="fav" aria-label="Favourite" aria-pressed="${isFav(ref)}">${icon('heart')}</button>` : ''}</div></div>`;
     const st = $('.stage', this.el), old = st.lastElementChild; st.append(d); this.box = d; if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 900); } $('.btn', d).focus({ preventScroll: true });
   }
   leave() {

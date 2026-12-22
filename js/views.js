@@ -1,7 +1,8 @@
-import { $, $$, esc, mins, secs, clock, toggle, stepper, range, choice, sheet, toast, confirmSheet, askName, sortable, moveItem } from './ui.js';
-import { icon, scene } from './scenes.js';
+import { $, $$, esc, mins, secs, clock, toggle, stepper, range, choice, ruler, wireRuler, buzz, sheet, toast, confirmSheet, askName, sortable, moveItem } from './ui.js';
+import { icon } from './scenes.js';
+import { place, Place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
-import { Flower, WORDS } from './flower.js';
+import { guide, WORDS } from './guide.js';
 import { EXERCISES, EX, ROUTINES, AREAS } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS, SOUNDS, MIXES, FLOWS, customPhases } from './data/sessions.js';
 import { fitRoutine, routineSeconds, breathAt, STAGE_NAMES } from './engine.js';
@@ -9,6 +10,8 @@ import { S, save, set, uid, isFav, toggleFav, week, streak, dayKey, exportData, 
 import * as A from './audio.js';
 import { play, unfinished, forget, calm } from './player.js';
 
+Place.mix = A.currentMix;
+export const room = (fig, id = '') => `<div class="figwide fg room">${place('studio', { live: true })}<span ${id ? `id="${id}"` : `data-fig="${fig}"`}></span></div>`;
 export const go = (h) => { location.hash = h; };
 const allRoutines = () => [...S.routines, ...ROUTINES], routine = (id) => allRoutines().find((r) => r.id === id) || ROUTINES[0];
 const allFlows = () => [...S.flows, ...FLOWS];
@@ -41,7 +44,7 @@ const resolveRef = (id) => { // favourites are stored as short references
   if (k === 'x') return EX[v] && { name: EX[v].name, sub: EX[v].target, fig: v, run: () => exerciseSheet(v) };
 };
 const flowMin = (f) => f.stages.reduce((a, s) => a + s.min, 0), flowSub = (f) => `${flowMin(f)} min, ${f.stages.map((s) => STAGE_NAMES[s.t].toLowerCase()).join(', ')}`;
-const thumb = (o) => o.fig ? `<span class="th fg" data-fig="${o.fig}"></span>` : `<span class="th">${scene(o.scene, { small: true })}</span>`;
+const thumb = (o) => o.fig ? `<span class="th fg" data-fig="${o.fig}"></span>` : `<span class="th">${place(o.scene)}</span>`;
 const line = (o, act, extra = '') => `<div class="item"><button class="row" data-a="${act}">${thumb(o)}<span><b>${esc(o.name)}</b><small>${esc(o.sub)}</small></span></button>${extra}</div>`;
 const parts = (f) => `<ol class="parts2">${f.stages.map((s) => `<li style="flex:${s.min + 2}" class="${s.t}"><b>${s.min}</b><span>${STAGE_NAMES[s.t]}</span></li>`).join('')}</ol>`;
 
@@ -57,11 +60,11 @@ export const today = {
   render() {
     const [hi, id] = greet(), f = allFlows().find((x) => x.id === pick) || FLOWS.find((x) => x.id === id), w = week(), days = w.filter((d) => d.n).length, u = unfinished(), favs = S.favs.map((i) => [i, resolveRef(i)]).filter((x) => x[1]), day = new Date().toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' });
     const quick = [['b:gentle', { name: 'Three quiet minutes', sub: 'Gentle breathing', scene: 'pond' }], ['r:desk', resolveRef('r:desk')], ['s:body', { name: 'Body scan', sub: 'Meditation, 10 min', scene: 'hills' }]];
-    return `<div class="hero ${f.scene === 'night' ? 'night' : ''}">${scene(f.scene || 'evening')}<svg class="edge" viewBox="0 0 400 44" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26C70 4 130 6 200 20S330 40 400 12V45H0Z"/></svg><div class="herotop"><p>${day}</p><span><button class="ib" data-a="activity" aria-label="Activity">${icon('cal')}</button><button class="ib" data-a="settings" aria-label="Settings">${icon('gear')}</button></span></div><h1>${hi}</h1></div>
-    <div class="lead1"><h2>${esc(f.name)}</h2><p>${esc(f.line || flowSub(f))}</p>${parts(f)}<button class="btn" data-a="flow:${f.id}">Begin<em>${flowMin(f)} min</em></button><div class="alt"><button data-a="choose">Choose another</button><button data-a="build:${f.id}">Adjust this one</button></div></div>
-    ${u ? `<section><h3>Unfinished</h3><div class="item"><button class="row" data-a="resume"><span class="th">${scene(u.session.scene || 'evening', { small: true })}</span><span><b>${esc(u.session.name)}</b><small>${clock(u.total - u.pos)} left</small></span></button><button class="ib" data-a="drop" aria-label="Dismiss">${icon('close', 20)}</button></div></section>` : ''}
+    const sc = f.scene || 'evening'; return `<div class="hero ${skyIsDark(sc) ? 'night' : ''}">${place(sc, { live: true, wx: true })}<div class="scrim"></div><div class="herotop"><p>${day}</p><span><button class="ib" data-a="activity" aria-label="Activity">${icon('cal')}</button><button class="ib" data-a="settings" aria-label="Settings">${icon('gear')}</button></span></div><h1>${hi}</h1>
+    <div class="lead1"><h2>${esc(f.name)}</h2><p>${esc(f.line || flowSub(f))}</p>${parts(f)}<button class="btn" data-a="flow:${f.id}">Begin<em>${flowMin(f)} min</em></button><div class="alt"><button data-a="choose">Choose another</button><button data-a="build:${f.id}">Adjust this one</button></div></div></div><div class="paper">
+    ${u ? `<section><h3>Unfinished</h3><div class="item"><button class="row" data-a="resume"><span class="th">${place(u.session.scene || 'evening')}</span><span><b>${esc(u.session.name)}</b><small>${clock(u.total - u.pos)} left</small></span></button><button class="ib" data-a="drop" aria-label="Dismiss">${icon('close', 20)}</button></div></section>` : ''}
     <section><h3>${favs.length ? 'Favourites' : 'Something shorter'}</h3>${(favs.length ? favs : quick).map(([i, o]) => line(o, (favs.length ? 'ref:' : 'quick:') + i)).join('')}</section>
-    <section class="wk"><h3>This week</h3>${weekGrass(w)}<p class="note">${days ? `${days} of ${S.settings.goal} days, ${mins(w.reduce((a, d) => a + d.sec, 0))} in all.` : 'Each session grows a stem.'}</p></section>`;
+    <section class="wk"><h3>This week</h3>${weekGrass(w)}<p class="note">${days ? `${days} of ${S.settings.goal} days, ${mins(w.reduce((a, d) => a + d.sec, 0))} in all.` : 'Each session grows a stem.'}</p></section></div>`;
   },
   on: {
     activity: () => go('/activity'), settings: () => go('/settings'), flow: (id) => playFlow(allFlows().find((f) => f.id === id)), build: (id) => go('/build/' + id), ref: (i) => resolveRef(i).run(), drop: () => { forget(); redraw(); }, resume: () => { const u = unfinished(); if (u) play(u.session, { at: u.pos, credit: u.credit }); },
@@ -72,19 +75,22 @@ export const today = {
 let redraw = () => {}; export const setRedraw = (f) => { redraw = f; };
 
 // ================================================================ STRETCH
-let area = 'all';
+let area = 'neck', seg = 'routines';
+const SPOTS = { whole: ['r', 15], neck: ['l', 28], spine: ['r', 42], hips: ['l', 55], legs: ['r', 68], calves: ['l', 84] };
 export const stretch = {
   render() {
-    const list = EXERCISES.filter((e) => area === 'all' || (area === 'fav' ? isFav('x:' + e.id) : e.area === area));
-    return `<header class="top"><h1>Stretch</h1><p>Mild tension, easy breath. Nothing should hurt.</p></header>
-    <section>${S.routines.length ? `<h3>Your routines</h3>${S.routines.map((r) => line({ name: r.name, sub: moves(r), fig: pic(r) }, 'open:' + r.id)).join('')}<h3>Routines</h3>` : ''}${ROUTINES.map((r) => line({ name: r.name, sub: moves(r), fig: pic(r) }, 'open:' + r.id)).join('')}<button class="btn ghost" data-a="new">${icon('plus', 20)} Make your own routine</button></section>
-    <section><h3>All ${EXERCISES.length} moves</h3><div class="tabs2" role="tablist">${[['all', 'All'], ...AREAS, ['fav', 'Favourites']].map(([k, l]) => `<button role="tab" aria-selected="${k === area}" data-a="area:${k}">${l}</button>`).join('')}</div><div class="grid">${list.map((e) => `<button data-a="ex:${e.id}"><span class="fg" data-fig="${e.id}"></span><b>${e.name}</b><small>${secs(e.d)}${e.sides === 2 ? ' each side' : ''}</small></button>`).join('') || '<p class="note">Tap the heart on any move to keep it here.</p>'}</div></section>`;
+    const list = EXERCISES.filter((e) => area === 'all' || (area === 'fav' ? isFav('x:' + e.id) : e.area === area)), tile = (r) => `<button data-a="open:${r.id}"><span class="fg" data-fig="${pic(r)}"></span><b>${esc(r.name)}</b><small>${moves(r)}</small></button>`;
+    return `<header class="top"><h1>Stretch</h1></header><div class="seg" role="tablist"><button role="tab" aria-selected="${seg === 'routines'}" data-a="seg:routines">Routines</button><button role="tab" aria-selected="${seg === 'moves'}" data-a="seg:moves">Moves</button></div>
+    ${seg === 'routines' ? `${S.routines.length ? `<h3>Your routines</h3><div class="grid">${S.routines.map(tile).join('')}</div><h3>Ready made</h3>` : ''}<div class="grid">${ROUTINES.map(tile).join('')}</div><button class="btn ghost" data-a="new">${icon('plus', 20)} Make your own routine</button>`
+    : `<div class="bodymap" role="group" aria-label="Choose a part of the body"><span class="man" data-fig="stand"></span>${AREAS.map(([k, l]) => { const [side, y] = SPOTS[k]; return `<button class="${side}" style="top:${y}%" data-a="area:${k}" aria-pressed="${k === area}"><span>${l}</span><i></i></button>`; }).join('')}${SPOTS[area] ? `<u style="top:${SPOTS[area][1]}%"></u>` : ''}</div>
+      <div class="maphead"><h3>${area === 'all' ? `All ${EXERCISES.length} moves` : area === 'fav' ? 'Favourites' : AREAS.find((a) => a[0] === area)[1]}</h3><span><button data-a="area:all" aria-pressed="${area === 'all'}">All</button><button data-a="area:fav" aria-pressed="${area === 'fav'}">Favourites</button></span></div>
+      <div class="grid">${list.map((e) => `<button data-a="ex:${e.id}"><span class="fg" data-fig="${e.id}"></span><b>${e.name}</b><small>${secs(e.d)}${e.sides === 2 ? ' each side' : ''}</small></button>`).join('') || '<p class="note">Tap the heart on any move to keep it here.</p>'}</div>`}`;
   },
-  on: { open: (id) => go('/routine/' + id), new: () => go('/edit/new'), ex: (id) => exerciseSheet(id), area: (a) => { area = a; redraw(true); } }, mount: drawFigs
+  on: { open: (id) => go('/routine/' + id), new: () => go('/edit/new'), ex: (id) => exerciseSheet(id), area: (a) => { area = a; buzz(); redraw(true); }, seg: (v) => { seg = v; redraw(true); $('.view:not(.bye)').scrollTop = 0; } }, mount: drawFigs
 };
 export const routineView = {
   render(id) {
-    const r = routine(id), own = S.routines.includes(r); return `<header class="top sub"><button class="ib" data-a="back" aria-label="Back">${icon('back')}</button>${heart('r:' + r.id)}</header><div class="figwide fg" data-fig="${pic(r)}"></div><header class="top"><h1>${esc(r.name)}</h1><p>${esc(r.line || 'Your own routine')}</p></header>
+    const r = routine(id), own = S.routines.includes(r); return `<header class="top sub"><button class="ib" data-a="back" aria-label="Back">${icon('back')}</button>${heart('r:' + r.id)}</header>${room(pic(r))}<header class="top"><h1>${esc(r.name)}</h1><p>${esc(r.line || 'Your own routine')}</p></header>
     <button class="btn" data-a="play">Begin<em>${mins(routineSeconds(r.items, r.trans ?? S.settings.trans))}</em></button><div class="alt"><button data-a="edit">${own ? 'Edit' : 'Edit a copy'}</button>${own ? '<button data-a="del">Delete</button>' : ''}</div>
     <section>${r.items.map((i) => line({ name: EX[i.ex].name, sub: `${secs(i.sec)}${EX[i.ex].sides === 2 ? ' each side' : ''}`, fig: i.ex }, 'ex:' + i.ex)).join('')}</section>`;
   },
@@ -94,12 +100,12 @@ export function exerciseSheet(id) {
   const e = EX[id]; let left = false, mode = 'demo', fig = null; const n = (l) => `<ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   const run = () => { fig.setMirror(left); fig.stop(); if (mode === 'start') fig.frame(0); else if (mode === 'end' && !e.flow) fig.frame(fig.J.length - 1); else if (calm()) fig.frame(fig.J.length - 1); else fig.play('demo'); };
   sheet({ label: e.name, tall: true, onClose: () => fig?.stop(),
-    render: () => `<div class="figwide fg" id="exfig"></div><div class="figctl">${choice('mode', [['start', 'Start'], ['demo', 'Movement'], ...(e.flow ? [] : [['end', 'Hold']])], mode)}${e.sides === 2 ? choice('side', [['r', 'Right'], ['l', 'Left']], left ? 'l' : 'r') : ''}</div>
+    render: () => `${room('', 'exfig')}<div class="figctl">${choice('mode', [['start', 'Start'], ['demo', 'Movement'], ...(e.flow ? [] : [['end', 'Hold']])], mode)}${e.sides === 2 ? choice('side', [['r', 'Right'], ['l', 'Left']], left ? 'l' : 'r') : ''}</div>
       <div class="exhead"><div><h2>${e.name}</h2><p class="lead">${e.target}</p></div>${heart('x:' + id)}</div>
       <p class="facts"><span>${secs(e.d)}${e.sides === 2 ? ' each side' : ''}</span><span>${e.flow ? 'Slow, continuous movement' : 'Still hold'}</span></p>
       <h4>Starting position</h4><p>${e.start}</p><h4>Movement</h4><ol>${e.steps.map((x) => `<li>${x}</li>`).join('')}</ol><h4>Breath</h4><p>${e.breath}</p><h4>Make it easier</h4>${n(e.easier)}<h4>Common mistakes</h4>${n(e.mistakes)}<h4>Take care</h4><p>${e.safety}</p>
       <button class="btn" data-a="now">Do this now<em>${secs(e.d * e.sides)}</em></button><button class="btn ghost" data-a="add">Add to a routine</button>`,
-    mount: (b) => { fig?.stop(); fig = new Figure($('#exfig', b), id); run(); },
+    mount: (b) => { fig?.stop(); fig = new Figure($('#exfig', b), id); $('.room', b).classList.toggle('mat0', (fig.spec.props || []).some((p) => p[0] === 'topmat')); run(); },
     on: { mode: (m, s, b) => { mode = m; mark(b); run(); }, side: (v, s, b) => { left = v === 'l'; mark(b); run(); }, fav: (i, s, b) => favAct(i, b), now: (_, s) => { s.close(); play({ name: e.name, stages: [{ t: 'stretch', items: [{ ex: id, sec: e.d }] }], scene: 'day' }); },
       add: (_, s) => { if (!S.routines.length) { s.close(); draft = { id: uid(), name: 'My routine', items: [{ ex: id, sec: e.d }], trans: S.settings.trans, fresh: true }; go('/edit/draft'); return; } sheet({ label: 'Add to a routine', render: () => `<h2>Add to</h2>${S.routines.map((r) => `<button class="row" data-a="to:${r.id}"><span><b>${esc(r.name)}</b><small>${moves(r)}</small></span></button>`).join('')}`, on: { to: (rid, q) => { S.routines.find((r) => r.id === rid).items.push({ ex: id, sec: e.d }); save(); q.close(); toast('Added'); redraw(true); } } }); } } });
 }
@@ -126,81 +132,101 @@ const clean = () => { const { fresh, area: _, ...r } = draft; return { ...r, nam
 const store = () => { if (!draft.items.length) return toast('Add at least one move first'); const r = clean(), i = S.routines.findIndex((x) => x.id === r.id); if (!S.routines[i]) delete r.line; if (i < 0) S.routines.unshift(r); else S.routines[i] = r; save(); draft = null; toast('Routine saved'); go('/routine/' + r.id); };
 
 // ================================================================ BREATHE
-let flower = null, fraf = 0;
+let gd = null, fraf = 0; const LENGTHS = [...Array(60)].map((_, i) => i + 1).concat([65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120]);
+const cueName = { bowl: 'Soft bowl', air: 'Air', off: 'No sound' };
 export const breathe = {
   render() {
-    const b = S.breath, p = b.pattern, c = S.custom; return `<header class="top"><h1>Breathe</h1></header><div class="bprev"><div id="flower"></div><p id="bw"></p></div>
-    <div class="pname"><h2>${patternName(p)}</h2><p>${p === 'custom' ? 'Set each part to suit you. If you feel light-headed, stop and breathe normally.' : PATTERNS[p].about}</p></div>
-    ${p === 'custom' ? `<section>${stepper('ci', c.i + ' s', 'Breathe in')}${stepper('ch1', c.h1 ? c.h1 + ' s' : 'None', 'Hold')}${stepper('co', c.o + ' s', 'Breathe out')}${stepper('ch2', c.h2 ? c.h2 + ' s' : 'None', 'Rest empty')}</section>` : ''}
-    <div class="lens">${choice('min', [1, 2, 3, 5, 10, 15].map((m) => [m, m]), b.min)}<span>minutes</span></div><button class="btn" data-a="play">Begin<em>${b.min} min</em></button>
-    <section><h3>Patterns</h3>${[...Object.entries(PATTERNS), ['custom', { name: 'Your pattern', line: phasesOf('custom').map((x) => ({ in: 'In ', out: 'out ', hold: 'hold ', rest: 'rest ' }[x[0]] + x[1])).join(', ') }]].map(([k, x]) => `<div class="item"><button class="row pat" data-a="pat:${k}" aria-pressed="${k === p}"><span class="wave">${wave(phasesOf(k))}</span><span><b>${x.name}</b><small>${x.line}</small></span></button>${heart('b:' + k)}</div>`).join('')}</section>
-    <section><h3>Cues</h3><p class="lab">Sound with each breath</p>${choice('cue', [['bowl', 'Soft bowl'], ['air', 'Air'], ['off', 'None']], S.settings.breathCue)}${toggle('bv', S.settings.breathVoice, 'Spoken cues', 'Says “breathe in” and “breathe out”')}</section>`;
+    const b = S.breath, p = b.pattern; return `<div class="full tidebox"></div><p class="bword" id="bw"></p><header class="top onfull"><h1>Breathe</h1>${heart('b:' + p)}</header>
+    <div class="tabs2" role="radiogroup" aria-label="Breathing pattern">${[...Object.keys(PATTERNS), 'custom'].map((k) => `<button role="radio" aria-checked="${k === p}" data-a="pat:${k}">${patternName(k)}</button>`).join('')}</div><p class="about"><b>${patLine(p)}</b>${p === 'custom' ? 'Set each part to suit you.' : PATTERNS[p].about}</p>
+    <div class="dock">${ruler('min', LENGTHS.slice(0, 30), b.min, 'Length')}<button class="btn" data-a="play">Begin<em>${b.min} min</em></button><button class="opts" data-a="opts">${p === 'custom' ? 'Set your pattern' : [cueName[S.settings.breathCue], S.settings.breathVoice ? 'spoken cues' : 'no voice'].join(', ')}${icon('gear', 20)}</button></div>`;
   },
   mount(el) {
-    flower = new Flower($('#flower', el)); cancelAnimationFrame(fraf); const w = $('#bw', el); let last = '';
-    const loop = (t) => { if (!w.isConnected) return; fraf = requestAnimationFrame(loop); if (document.hidden || $('#player')) return; const ph = phasesOf(S.breath.pattern), cyc = ph.reduce((a, x) => a + x[1], 0), u = t / 1000, c = breathAt(ph, cyc, u); flower.set(c.v, (u % cyc) / cyc, calm()); if (last !== c.kind) { last = c.kind; w.textContent = WORDS[c.kind]; } }; fraf = requestAnimationFrame(loop);
+    const w = $('#bw', el); gd = guide(S.settings.guide, $('.tidebox', el), w, innerHeight < 620 ? { low: .45, high: .37, r: .088 } : { low: .57, high: .42 }); cancelAnimationFrame(fraf); let last = '', lt = 0; wireRuler(el, (_, m) => { S.breath.min = m; save(); $('.btn em', el).textContent = m + ' min'; }); const on = $('.tabs2 [aria-checked=true]', el), t2 = $('.tabs2', el); t2.scrollLeft = on.offsetLeft - (t2.clientWidth - on.offsetWidth) / 2;
+    const loop = (t) => { if (!w.isConnected) return; fraf = requestAnimationFrame(loop); if (document.hidden || $('#player') || t - lt < (S.settings.battery ? 90 : 31)) return; lt = t; const ph = phasesOf(S.breath.pattern), cyc = ph.reduce((a, x) => a + x[1], 0), u = t / 1000, c = breathAt(ph, cyc, u); gd.set(c.v, (u % cyc) / cyc, calm()); if (last !== c.kind) { last = c.kind; w.textContent = WORDS[c.kind]; } }; fraf = requestAnimationFrame(loop);
   },
-  on: {
-    play: () => playBreath(S.breath.pattern, S.breath.min), pat: (k) => { S.breath.pattern = k; save(); redraw(true); $('.view').scrollTo({ top: 0, behavior: 'smooth' }); }, min: (m) => { S.breath.min = +m; save(); redraw(true); }, fav: favAct, cue: (v) => { set('breathCue', v); A.unlock(); A.breathCue(v, 'in', 4, .05); redraw(true); }, bv: () => { set('breathVoice', !S.settings.breathVoice); redraw(true); },
-    ci: (d) => cust('i', d, 2, 12), ch1: (d) => cust('h1', d, 0, 7), co: (d) => cust('o', d, 2, 18), ch2: (d) => cust('h2', d, 0, 5)
-  }
+  on: { play: () => playBreath(S.breath.pattern, S.breath.min), pat: (k) => { S.breath.pattern = k; save(); buzz(); redraw(true); if (k === 'custom') breathOptions(); }, fav: favAct, opts: () => breathOptions() }
 };
-const cust = (k, d, a, b) => { const v = S.custom[k] + +d; if (v > b && k[0] === 'h') toast('Longer holds are left out on purpose.'); S.custom[k] = Math.max(a, Math.min(b, v)); save(); redraw(true); };
+const patLine = (k) => k === 'custom' ? phasesOf('custom').map((x, i) => { const w = { in: 'in ', out: 'out ', hold: 'hold ', rest: 'rest ' }[x[0]] + x[1]; return i ? w : w[0].toUpperCase() + w.slice(1); }).join(', ') : PATTERNS[k].line;
+function breathOptions() {
+  const again = (s) => { s.redraw(); redraw(true); };
+  sheet({ label: 'Breathing options', render: () => { const c = S.custom, own = S.breath.pattern === 'custom'; return `<h2>${own ? 'Your pattern' : 'Breathing'}</h2>${own ? `<p class="lead">If you feel light-headed, stop and breathe normally.</p><div class="wavebig">${wave(phasesOf('custom'))}</div>${stepper('ci', c.i + ' s', 'Breathe in')}${stepper('ch1', c.h1 ? c.h1 + ' s' : 'None', 'Hold')}${stepper('co', c.o + ' s', 'Breathe out')}${stepper('ch2', c.h2 ? c.h2 + ' s' : 'None', 'Rest empty')}` : ''}<p class="lab">Sound with each breath</p>${choice('cue', [['bowl', 'Soft bowl'], ['air', 'Air'], ['off', 'None']], S.settings.breathCue)}<p class="lab">Guide</p>${choice('guide', [['tide', 'Tide'], ['leaves', 'Leaves']], S.settings.guide)}${toggle('bv', S.settings.breathVoice, 'Spoken cues', 'Says “breathe in” and “breathe out”')}`; },
+    on: { cue: (v, s) => { set('breathCue', v); A.unlock(); A.breathCue(v, 'in', 4, .05); again(s); }, guide: (v, s) => { set('guide', v); again(s); }, bv: (_, s) => { set('breathVoice', !S.settings.breathVoice); again(s); }, ci: (d, s) => { cust('i', d, 2, 12); again(s); }, ch1: (d, s) => { cust('h1', d, 0, 7); again(s); }, co: (d, s) => { cust('o', d, 2, 18); again(s); }, ch2: (d, s) => { cust('h2', d, 0, 5); again(s); } } });
+}
+const cust = (k, d, a, b) => { const v = S.custom[k] + +d; if (v > b && k[0] === 'h') toast('Longer holds are left out on purpose.'); S.custom[k] = Math.max(a, Math.min(b, v)); save(); };
 const wave = (ph) => { const T = ph.reduce((a, p) => a + p[1], 0); let x = 2, y = 24, d = `M2 24`; for (const [, s, v] of ph) { const nx = x + s / T * 52, ny = 24 - v * 18; d += y === ny ? `L${nx.toFixed(1)} ${ny}` : `C${((x + nx) / 2).toFixed(1)} ${y} ${((x + nx) / 2).toFixed(1)} ${ny} ${nx.toFixed(1)} ${ny}`; x = nx; y = ny; } return `<svg viewBox="0 0 56 30"><path d="${d}"/></svg>`; };
 
 // ================================================================ SIT
+const KINDS = Object.entries(MEDITATIONS).filter(([, x]) => !x.hidden);
+const sitLine = () => { const c = S.sit; return [c.prep ? `${secs(c.prep)} to settle` : 'No settling time', c.bell ? `bell every ${c.bell} min` : 'no interval bell', ...(c.kind === 'silent' ? [] : [S.settings.voice ? 'voice on' : 'voice off'])].join(', '); };
 export const sit = {
   render() {
-    const c = S.sit, m = MEDITATIONS[c.kind], std = [3, 5, 10, 15, 20, 30]; return `<header class="top"><h1>Meditate</h1></header>
-    <div class="reel" role="radiogroup" aria-label="Meditation">${Object.entries(MEDITATIONS).filter(([, x]) => !x.hidden).map(([k, x]) => `<button role="radio" aria-checked="${k === c.kind}" data-a="kind:${k}" class="${x.scene === 'night' ? 'night' : ''}">${scene(x.scene)}<span><b>${x.name}</b><small>${x.line}</small></span></button>`).join('')}</div>
-    <div class="pname"><p>${m.about}</p>${heart('s:' + c.kind)}</div>
-    <div class="lens">${choice('min', [...std.map((x) => [x, x]), ['c', std.includes(c.min) ? 'Other' : c.min]], std.includes(c.min) ? c.min : 'c')}<span>minutes</span></div>${std.includes(c.min) ? '' : stepper('cm', c.min + ' min', 'Your own length')}
-    <button class="btn" data-a="play">Begin<em>${c.min} min</em></button>
-    <section>${stepper('prep', c.prep ? secs(c.prep) : 'None', 'Time to settle', 'Before the first bell')}${stepper('bell', c.bell ? `Every ${c.bell} min` : 'Off', 'Interval bell')}${c.kind !== 'silent' ? toggle('voice', S.settings.voice, 'Voice guidance') : ''}<button class="row set" data-a="mix"><span><b>Background sound</b><small>${mixName(c.mix ?? A.currentMix())}</small></span>${icon('chev', 20)}</button></section>
-    <button class="btn ghost" data-a="keep">Save as a preset</button>
-    ${S.sits.length ? `<section><h3>Your presets</h3>${S.sits.map((p) => line({ name: p.name, sub: `${MEDITATIONS[p.kind].name}, ${p.min} min${p.bell ? `, bell every ${p.bell}` : ''}${p.mix && Object.keys(p.mix).length ? ', ' + mixName(p.mix).toLowerCase() : ''}`, scene: MEDITATIONS[p.kind].scene }, 'preset:' + p.id, heart('p:' + p.id) + `<button class="ib" data-a="rm:${p.id}" aria-label="Delete ${esc(p.name)}">${icon('trash', 20)}</button>`)).join('')}</section>` : ''}`;
+    const c = S.sit, m = MEDITATIONS[c.kind], ix = KINDS.findIndex((x) => x[0] === c.kind); return `<div class="full ${skyIsDark(m.scene) ? 'night' : ''}">${place(m.scene, { live: true, wx: true })}<div class="scrim"></div></div><header class="top onfull"><h1>Meditate</h1>${heart('s:' + c.kind)}</header>
+    <div class="pager" role="radiogroup" aria-label="Meditation">${KINDS.map(([k, x]) => `<button role="radio" aria-checked="${k === c.kind}" data-a="kind:${k}"><b>${x.name}</b><span>${x.about}</span></button>`).join('')}</div><div class="dots" aria-hidden="true">${KINDS.map((_, i) => `<i class="${i === ix ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="dock">${ruler('min', LENGTHS, c.min, 'Length')}<button class="btn" data-a="play">Begin<em>${c.min} min</em></button><button class="opts" data-a="opts">${sitLine()}${icon('gear', 20)}</button></div>`;
   },
-  mount(el) { const r = $('.reel', el), b = $('[aria-checked=true]', r); r.scrollLeft = b.offsetLeft - (r.clientWidth - b.offsetWidth) / 2; let t = 0, live = false; r.addEventListener('pointerdown', () => { live = true; }); r.addEventListener('scroll', () => { if (!live) return; clearTimeout(t); t = setTimeout(() => { if (!r.isConnected) return; const mid = r.scrollLeft + r.clientWidth / 2, k = $$('button', r).reduce((a, x) => Math.abs(x.offsetLeft + x.offsetWidth / 2 - mid) < Math.abs(a.offsetLeft + a.offsetWidth / 2 - mid) ? x : a), id = k.dataset.a.slice(5); if (id !== S.sit.kind) { S.sit.kind = id; save(); redraw(true); } }, 160); }, { passive: true }); },
-  on: {
-    kind: (k) => { S.sit.kind = k; save(); redraw(true); }, fav: favAct, min: (m) => { S.sit.min = m === 'c' ? ([3, 5, 10, 15, 20, 30].includes(S.sit.min) ? 12 : S.sit.min) : +m; save(); redraw(true); }, cm: (d) => { let v = S.sit.min; do v += +d; while ([3, 5, 10, 15, 20, 30].includes(v)); S.sit.min = Math.max(1, Math.min(120, v)); save(); redraw(true); }, play: () => playSit(S.sit),
-    prep: (d) => { const l = [0, 5, 10, 20, 30, 60, 120]; S.sit.prep = l[Math.max(0, Math.min(l.length - 1, l.indexOf(S.sit.prep) + +d))]; save(); redraw(true); }, bell: (d) => { const l = [0, 1, 2, 3, 5, 10, 15]; S.sit.bell = l[Math.max(0, Math.min(l.length - 1, l.indexOf(S.sit.bell) + +d))]; save(); redraw(true); }, voice: () => { set('voice', !S.settings.voice); redraw(true); },
-    mix: () => mixerSheet(() => { S.sit.mix = undefined; save(); redraw(true); }), keep: () => askName('Name this preset', `${MEDITATIONS[S.sit.kind].name}, ${S.sit.min} min`, (n) => { S.sits.unshift({ ...S.sit, id: uid(), name: n, mix: A.currentMix() }); save(); toast('Preset saved'); redraw(true); }),
-    preset: (id) => { const p = S.sits.find((x) => x.id === id); playSit(p, p.name, 'p:' + id); }, rm: (id) => { const i = S.sits.findIndex((x) => x.id === id), [p] = S.sits.splice(i, 1); save(); redraw(true); toast('Preset deleted', ['Undo', () => { S.sits.splice(i, 0, p); save(); redraw(true); }]); }
-  }
+  mount(el) {
+    const r = $('.pager', el), w = () => r.clientWidth, at = () => KINDS.findIndex((x) => x[0] === S.sit.kind); r.scrollLeft = at() * w(); requestAnimationFrame(() => { r.scrollLeft = at() * w(); }); wireRuler(el, (_, m) => { S.sit.min = m; save(); $('.btn em', el).textContent = m + ' min'; });
+    let hot = false; setTimeout(() => { hot = true; }, 120); r.addEventListener('scroll', () => { if (!hot || !r.isConnected || !w()) return; const i = Math.round(r.scrollLeft / w()), k = KINDS[Math.max(0, Math.min(KINDS.length - 1, i))][0]; if (k !== S.sit.kind) sitShow(el, k); }, { passive: true });
+  },
+  on: { kind: (k, b) => { const el = b.closest('.view'), r = $('.pager', el), i = KINDS.findIndex((x) => x[0] === k); r.scrollTo({ left: i * r.clientWidth, behavior: 'instant' }); if (k !== S.sit.kind) sitShow(el, k); }, fav: favAct, play: () => playSit(S.sit), opts: () => sitOptions() }
 };
+function sitShow(el, k) { // the landscape cross-fades while the words follow the finger
+  S.sit.kind = k; save(); buzz(); const m = MEDITATIONS[k], full = $('.full', el), old = $$('still-place', full); $$('.pager button', el).forEach((b) => b.setAttribute('aria-checked', b.dataset.a === 'kind:' + k)); $$('.dots i', el).forEach((d, i) => d.classList.toggle('on', KINDS[i][0] === k)); $('.scrim', full).insertAdjacentHTML('beforebegin', place(m.scene, { live: true, wx: true })); full.classList.toggle('night', skyIsDark(m.scene)); const h = $('.heart', el); h.dataset.a = 'fav:s:' + k; h.setAttribute('aria-pressed', isFav('s:' + k)); $('.opts', el).firstChild.textContent = sitLine(); old.at(-1)?.previousElementSibling?.remove(); setTimeout(() => old.forEach((o) => o.remove()), 620);
+}
+function sitOptions() {
+  const again = (s) => { s.redraw(); redraw(true); }, step = (k, l) => (d, s) => { S.sit[k] = l[Math.max(0, Math.min(l.length - 1, l.indexOf(S.sit[k]) + +d))]; save(); again(s); };
+  sheet({ label: 'Meditation options', render: () => { const c = S.sit; return `<h2>This sitting</h2>${stepper('prep', c.prep ? secs(c.prep) : 'None', 'Time to settle', 'Before the first bell')}${stepper('bell', c.bell ? `Every ${c.bell} min` : 'Off', 'Interval bell')}${c.kind !== 'silent' ? toggle('voice', S.settings.voice, 'Voice guidance') : ''}<button class="row set" data-a="mix"><span><b>Background sound</b><small>${mixName(A.currentMix())}</small></span>${icon('chev', 20)}</button><button class="btn ghost" data-a="keep">Save as a preset</button>${S.sits.length ? `<h3>Your presets</h3>${S.sits.map((p) => line({ name: p.name, sub: `${MEDITATIONS[p.kind].name}, ${p.min} min${p.bell ? `, bell every ${p.bell}` : ''}${p.mix && Object.keys(p.mix).length ? ', ' + mixName(p.mix).toLowerCase() : ''}`, scene: MEDITATIONS[p.kind].scene }, 'preset:' + p.id, heart('p:' + p.id) + `<button class="ib" data-a="rm:${p.id}" aria-label="Delete ${esc(p.name)}">${icon('trash', 20)}</button>`)).join('')}` : ''}`; },
+    on: { prep: step('prep', [0, 5, 10, 20, 30, 60, 120]), bell: step('bell', [0, 1, 2, 3, 5, 10, 15]), voice: (_, s) => { set('voice', !S.settings.voice); again(s); }, fav: (id, s, b) => favAct(id, b), mix: (_, s) => mixerSheet(() => again(s)), keep: (_, s) => askName('Name this preset', `${MEDITATIONS[S.sit.kind].name}, ${S.sit.min} min`, (n) => { S.sits.unshift({ ...S.sit, id: uid(), name: n, mix: A.currentMix() }); save(); toast('Preset saved'); again(s); }),
+      preset: (id, s) => { const p = S.sits.find((x) => x.id === id); s.close(); playSit(p, p.name, 'p:' + id); }, rm: (id, s) => { const i = S.sits.findIndex((x) => x.id === id), [p] = S.sits.splice(i, 1); save(); again(s); toast('Preset deleted', ['Undo', () => { S.sits.splice(i, 0, p); save(); again(s); }]); } } });
+}
 
 // ================================================================ SOUND
 const same = (a, b) => { const k = Object.keys(a), l = Object.keys(b); return k.length === l.length && k.every((x) => Math.abs((b[x] || 0) - a[x]) < .02); };
 const allMixes = () => [...S.mixes, ...MIXES];
 export const mixName = (m) => { const k = Object.keys(m || {}); if (!k.length) return 'None'; const f = allMixes().find((x) => same(x.layers, m)); return f ? f.name : k.map((x) => SOUNDS.find((s) => s[0] === x)[1]).join(', '); };
 let sleepAt = 0, sleepT = 0, sleepMin = 0; const sleep = (m) => { clearTimeout(sleepT); sleepMin = m; sleepAt = m ? Date.now() + m * 60000 : 0; if (m) sleepT = setTimeout(() => { sleepAt = 0; A.stopMix(20); redraw(true); }, m * 60000); };
-setInterval(() => { if (sleepAt && Date.now() > sleepAt + 1500 && A.playing()) sleep(0), A.stopMix(8); const e = $('#slp'); if (e && sleepAt) e.textContent = `Fades out in ${clock((sleepAt - Date.now()) / 1000)}`; }, 1000);
-const layersHTML = () => { const cur = A.currentMix(); return `<div class="layers">${SOUNDS.map(([id, n, d]) => { const v = cur[id] || 0; return `<div class="layer ${v ? 'on' : ''}" style="--l:${v}" data-l="${id}" role="slider" tabindex="0" aria-label="${n}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v * 100)}"><i></i>${icon(id, 26)}<span><b>${n}</b><small>${d}</small></span><output>${v ? Math.round(v * 100) : ''}</output></div>`; }).join('')}</div>`; };
-function wireLayers(el, after) { // tap to switch a layer, slide across to set its level
-  const remember = () => { S.mix = A.currentMix(); save(); after?.(); }; const put = (r, v, done) => { v = Math.max(0, Math.min(1, v)); r.style.setProperty('--l', v); r.classList.toggle('on', v > 0); r.setAttribute('aria-valuenow', Math.round(v * 100)); $('output', r).textContent = v ? Math.round(v * 100) : ''; A.setLevel(r.dataset.l, v, done ? .4 : .12); if (done) remember(); };
+setInterval(() => { if (sleepAt && Date.now() > sleepAt + 1500 && A.playing()) sleep(0), A.stopMix(8); const e = $('#slp'); if (e && sleepAt) e.textContent = clock((sleepAt - Date.now()) / 1000); }, 1000);
+const pct = (v) => v ? Math.round(v * 100) : '';
+const layersHTML = () => { const cur = A.currentMix(); return SOUNDS.map(([id, n, , short]) => { const v = cur[id] || 0; return `<div class="layer ${v ? 'on' : ''}" style="--l:${v}" data-l="${id}" role="slider" aria-orientation="vertical" tabindex="0" aria-label="${n}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v * 100)}"><i></i>${icon(id, 26)}<b>${short}</b><output>${pct(v)}</output></div>`; }).join(''); };
+function wireLayers(el, after) { // tap to switch a layer, push up or down to set its level
+  const remember = () => { S.mix = A.currentMix(); save(); after?.(); }; const put = (r, v, done) => { v = Math.max(0, Math.min(1, v)); const was = +r.getAttribute('aria-valuenow'), now = Math.round(v * 100); r.style.setProperty('--l', v); r.classList.toggle('on', v > 0); r.setAttribute('aria-valuenow', now); $('output', r).textContent = pct(v); if (Math.floor(was / 10) !== Math.floor(now / 10)) buzz(); A.setLevel(r.dataset.l, v, done ? .4 : .12); if (done) remember(); };
   $$('.layer', el).forEach((r) => {
-    let x0 = null, v0 = 0, drag = false, w = 1, y0 = 0; const val = () => +r.getAttribute('aria-valuenow') / 100;
-    r.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; v0 = val(); drag = false; w = r.clientWidth; }); r.addEventListener('pointermove', (e) => { if (x0 === null) return; const d = e.clientX - x0; if (!drag && Math.abs(d) > 7 && Math.abs(d) > Math.abs(e.clientY - y0)) { drag = true; r.setPointerCapture(e.pointerId); r.classList.add('drag2'); } if (drag) put(r, Math.max(.02, v0 + d / w * 1.1)); });
-    const up = (e) => { if (x0 === null) return; x0 = null; r.classList.remove('drag2'); if (drag) put(r, val() < .04 ? 0 : val(), true); else if (e.type === 'pointerup') put(r, val() ? 0 : (S.seen['v_' + r.dataset.l] || .5), true); if (val()) S.seen['v_' + r.dataset.l] = val(); }; r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
+    let y0 = null, x0 = 0, v0 = 0, drag = false; const val = () => +r.getAttribute('aria-valuenow') / 100;
+    r.addEventListener('pointerdown', (e) => { y0 = e.clientY; x0 = e.clientX; v0 = val(); drag = false; r.setPointerCapture(e.pointerId); }); r.addEventListener('pointermove', (e) => { if (y0 === null) return; const d = y0 - e.clientY; if (!drag && Math.abs(d) > 6) { drag = true; r.classList.add('drag2'); } if (drag) put(r, Math.max(.02, v0 + d / 150)); });
+    const up = (e) => { if (y0 === null) return; y0 = null; r.classList.remove('drag2'); if (drag) put(r, val() < .04 ? 0 : val(), true); else if (e.type === 'pointerup') { buzz(); put(r, val() ? 0 : (S.seen['v_' + r.dataset.l] || .5), true); } if (val()) S.seen['v_' + r.dataset.l] = val(); }; r.addEventListener('pointerup', up); r.addEventListener('pointercancel', up);
     r.addEventListener('keydown', (e) => { const d = { ArrowRight: .05, ArrowUp: .05, ArrowLeft: -.05, ArrowDown: -.05 }[e.key]; if (d) { e.preventDefault(); put(r, Math.round((val() + d) * 100) / 100, true); } if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); put(r, val() ? 0 : .5, true); } });
   });
 }
-const mixesHTML = () => { const cur = A.currentMix(); return `<div class="mixes">${allMixes().map((m) => `<button data-a="mix:${m.id}" aria-pressed="${same(m.layers, cur)}"><span class="glyphs">${Object.keys(m.layers).slice(0, 3).map((k) => icon(k, 22)).join('')}</span><b>${esc(m.name)}</b></button>`).join('')}</div>`; };
-const centreMix = (el) => { const r = $('.mixes', el), b = $('[aria-pressed=true]', r); if (b) r.scrollLeft += b.getBoundingClientRect().left - r.getBoundingClientRect().left - (r.clientWidth - b.offsetWidth) / 2; };
+const mixesHTML = () => { const cur = A.currentMix(); return `<div class="mixes">${allMixes().map((m) => `<button data-a="mix:${m.id}" aria-pressed="${same(m.layers, cur)}">${esc(m.name)}</button>`).join('')}</div>`; };
+const centreMix = (el) => { const r = $('.mixes', el), b = r && $('[aria-pressed=true]', r); if (b) r.scrollLeft += b.getBoundingClientRect().left - r.getBoundingClientRect().left - (r.clientWidth - b.offsetWidth) / 2; };
+const markMixes = (el) => $$('.mixes button', el).forEach((b) => b.setAttribute('aria-pressed', same(allMixes().find((m) => m.id === b.dataset.a.slice(4))?.layers || {}, A.currentMix())));
 const loadMix = (id) => { const m = allMixes().find((x) => x.id === id), on = same(m.layers, A.currentMix()); A.setMix(on ? {} : m.layers, 2.5); if (!on) { S.mix = { ...m.layers }; save(); } };
 const saveMix = (after) => { const cur = A.currentMix(); if (!Object.keys(cur).length) return toast('Turn on a sound first'); askName('Name this mix', 'My mix', (n) => { S.mixes.unshift({ id: uid(), name: n, layers: cur }); save(); toast('Mix saved'); after(); }); };
+// The loudest natural sound decides where you are.
+const WHERE = { ocean: 'evening', night: 'night', forest: 'day', stream: 'pond', garden: 'pond', wind: 'reeds', fire: 'night', bowls: 'stone', rain: 'hills', thunder: 'hills' };
+const whereNow = () => { const m = Object.entries(A.currentMix()).filter((x) => WHERE[x[0]]).sort((a, b) => b[1] - a[1])[0]; return m ? WHERE[m[0]] : greet()[1].replace('f-', '').replace('midday', 'day'); };
+const goWhere = (el) => { const box = $('.sky', el), k = whereNow(), cur = $$('still-place', box).at(-1); if (!box || cur.getAttribute('kind') === k) return; $('.scrim', box).insertAdjacentHTML('beforebegin', place(k, { live: true, wx: true })); box.classList.toggle('night', skyIsDark(k)); setTimeout(() => $$('still-place', box).slice(0, -1).forEach((x) => x.remove()), 900); };
 export const sound = {
   render() {
-    const on = A.playing(); return `<header class="top"><h1>Sound</h1><p>Tap to start a layer. Slide across it to set the level.</p></header>${mixesHTML()}${layersHTML()}
-    <section>${range('master', S.settings.master, 'Overall volume')}<p class="lab">Sleep timer <small id="slp">${sleepAt ? '' : 'Fades everything out slowly'}</small></p>${choice('sleep', [[0, 'Off'], [15, '15'], [30, '30'], [45, '45'], [60, '60 min']], sleepAt ? sleepMin : 0)}</section>
-    <div class="two"><button class="btn" data-a="stop" id="stopb">${on ? 'Stop all' : 'Play last mix'}</button><button class="btn ghost" data-a="keep">Save mix</button></div>${S.mixes.length ? `<section><h3>Your mixes</h3>${S.mixes.map((m) => `<div class="item"><button class="row" data-a="mix:${m.id}"><span><b>${esc(m.name)}</b><small>${mixDesc(m)}</small></span></button><button class="ib" data-a="rm:${m.id}" aria-label="Delete ${esc(m.name)}">${icon('trash', 20)}</button></div>`).join('')}</section>` : ''}
-    <p class="note">Sound carries on between moves and stages. iPhone may still stop it when the screen locks or another app plays audio; come back and STILL will pick it up again.</p>`;
+    const on = A.playing(), k = whereNow(); return `<div class="sky ${skyIsDark(k) ? 'night' : ''}">${place(k, { live: true, wx: true })}<div class="scrim"></div><header class="top"><h1>Sound</h1><button class="ib" data-a="quiet" aria-label="Show only the landscape">${icon('full')}</button></header>${mixesHTML()}</div>
+    <div class="layers">${layersHTML()}<button class="tile" data-a="mixes">${icon('mixes', 26)}<b>Mixes</b></button><button class="tile" data-a="timer">${icon('timer', 26)}<b id="slp">${sleepAt ? clock((sleepAt - Date.now()) / 1000) : 'Timer'}</b></button><button class="tile" data-a="stop" id="stopb">${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b></button></div>`;
   },
-  mount(el) { const sync = () => { $$('.mixes button', el).forEach((b) => b.setAttribute('aria-pressed', same(allMixes().find((m) => m.id === b.dataset.a.slice(4)).layers, A.currentMix()))); $('#stopb', el).textContent = A.playing() ? 'Stop all' : 'Play last mix'; }; wireLayers(el, sync); centreMix(el); },
-  on: { mix: (id) => { loadMix(id); redraw(true); centreMix($('.view:not(.bye)')); }, master: (v) => { S.settings.master = +v; A.setMaster(+v); save(); }, sleep: (m, b) => { sleep(+m); mark(b); if (!+m) $('#slp').textContent = 'Fades everything out slowly'; else if (!A.playing()) toast('Starts counting now. Turn on a sound to use it.'); }, stop: () => { if (A.playing()) A.stopMix(2.5); else { const m = Object.keys(S.mix).length ? S.mix : MIXES[0].layers; A.setMix(m, 2.5); S.mix = { ...m }; save(); } redraw(true); }, keep: () => saveMix(() => redraw(true)), rm: (id) => { const i = S.mixes.findIndex((x) => x.id === id), [m] = S.mixes.splice(i, 1); save(); redraw(true); toast('Mix deleted', ['Undo', () => { S.mixes.splice(i, 0, m); save(); redraw(true); }]); } }
+  mount(el) { const sync = () => { markMixes(el); const on = A.playing(); $('#stopb', el).innerHTML = `${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b>`; goWhere(el); }; wireLayers(el, sync); centreMix(el); },
+  on: {
+    mix: (id) => { loadMix(id); redraw(true); centreMix($('.view:not(.bye)')); }, mixes: () => mixesSheet(), timer: () => timerSheet(), quiet: () => listen(),
+    stop: () => { if (A.playing()) A.stopMix(2.5); else { const m = Object.keys(S.mix).length ? S.mix : MIXES[0].layers; A.setMix(m, 2.5); S.mix = { ...m }; save(); } redraw(true); }
+  }
 };
+function mixesSheet() {
+  const again = (s) => { s.redraw(); redraw(true); };
+  sheet({ label: 'Mixes', tall: true, render: () => `<h2>Mixes</h2>${range('master', S.settings.master, 'Overall volume')}<button class="btn ghost" data-a="keep">${icon('plus', 20)} Save what is playing</button>${S.mixes.length ? `<h3>Your mixes</h3>${S.mixes.map((m) => `<div class="item"><button class="row" data-a="mix:${m.id}"><span><b>${esc(m.name)}</b><small>${mixDesc(m)}</small></span></button><button class="ib" data-a="rm:${m.id}" aria-label="Delete ${esc(m.name)}">${icon('trash', 20)}</button></div>`).join('')}` : ''}<h3>Ready made</h3>${MIXES.map((m) => `<button class="row pick" data-a="mix:${m.id}"><span><b>${esc(m.name)}</b><small>${mixDesc(m)}</small></span>${same(m.layers, A.currentMix()) ? icon('check', 22) : ''}</button>`).join('')}`,
+    on: { mix: (id, s) => { loadMix(id); again(s); }, keep: (_, s) => saveMix(() => again(s)), master: (v) => { S.settings.master = +v; A.setMaster(+v); save(); }, rm: (id, s) => { const i = S.mixes.findIndex((x) => x.id === id), [m] = S.mixes.splice(i, 1); save(); again(s); toast('Mix deleted', ['Undo', () => { S.mixes.splice(i, 0, m); save(); again(s); }]); } } });
+}
+function timerSheet() { sheet({ label: 'Sleep timer', render: () => `<h2>Sleep timer</h2><p class="lead">Everything fades out slowly at the end.</p>${choice('sleep', [[0, 'Off'], [15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1½ hours']], sleepAt ? sleepMin : 0)}`, on: { sleep: (m, s) => { sleep(+m); s.close(); redraw(true); if (+m) toast(A.playing() ? `Fading out in ${m} minutes` : 'Timer set. Turn on a sound to use it.'); } } }); }
+/** Only the landscape and the sound. Any tap brings the controls back. */
+function listen() { const v = $('.view:not(.bye)'); v.classList.add('listen'); document.body.classList.add('listening'); const off = (e) => { e.preventDefault(); e.stopPropagation(); v.classList.remove('listen'); document.body.classList.remove('listening'); v.removeEventListener('click', off, true); }; setTimeout(() => v.addEventListener('click', off, true), 50); }
 const mixDesc = (m) => Object.entries(m.layers).map(([k, v]) => `${SOUNDS.find((s) => s[0] === k)[1]} ${Math.round(v * 100)}`).join(', ');
-export function mixerSheet(after) { sheet({ label: 'Sounds', tall: true, onClose: () => after?.(), render: () => `<h2>Sounds</h2>${mixesHTML()}${layersHTML()}${range('voiceVol', S.settings.voiceVol, 'Voice')}${range('chimeVol', S.settings.chimeVol, 'Bells and cues')}`, mount: (b, s) => wireLayers(b, () => $$('.mixes button', b).forEach((x) => x.setAttribute('aria-pressed', same(allMixes().find((m) => m.id === x.dataset.a.slice(4)).layers, A.currentMix())))), on: { mix: (id, s) => { loadMix(id); s.redraw(); }, voiceVol: (v) => { set('voiceVol', +v); A.setVoiceVol(+v); }, chimeVol: (v) => set('chimeVol', +v) } }); }
+export function mixerSheet(after) { sheet({ label: 'Sounds', tall: true, onClose: () => after?.(), render: () => `<h2>Sounds</h2>${mixesHTML()}<div class="layers">${layersHTML()}</div>${range('voiceVol', S.settings.voiceVol, 'Voice')}${range('chimeVol', S.settings.chimeVol, 'Bells and cues')}`, mount: (b) => { centreMix(b); wireLayers(b, () => markMixes(b)); }, on: { mix: (id, s) => { loadMix(id); s.redraw(); }, voiceVol: (v) => { set('voiceVol', +v); A.setVoiceVol(+v); }, chimeVol: (v) => set('chimeVol', +v) } }); }
 
 // ================================================================ SESSION BUILDER
 let flow = null;
@@ -264,5 +290,5 @@ export const settings = {
 };
 let ding = null; const tog = (k) => { set(k, !S.settings[k]); redraw(true); }; const sample = () => { A.unlock(); A.say('Let your shoulders soften, and your breath slow down.', { force: true }); };
 export function applyLook() {
-  const d = document.documentElement, s = S.settings, dark = s.look === 'dark' || (s.look === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); d.dataset.theme = s.theme; d.dataset.dark = dark ? '1' : '0'; d.dataset.calm = calm() ? '1' : '0'; const bg = getComputedStyle(d).getPropertyValue('--bg').trim(); $('meta[name=theme-color]').content = bg;
+  const d = document.documentElement, s = S.settings, dark = s.look === 'dark' || (s.look === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); d.dataset.theme = s.theme; d.dataset.dark = dark ? '1' : '0'; d.dataset.calm = calm() ? '1' : '0'; d.dataset.eco = s.battery ? '1' : '0'; const bg = getComputedStyle(d).getPropertyValue('--bg').trim(); $('meta[name=theme-color]').content = bg;
 }

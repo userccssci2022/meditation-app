@@ -1,7 +1,7 @@
 // Offline support. Bump VERSION whenever a shell file changes. Media keeps its own cache, so updates stay small.
-const VERSION = 'v23', SHELL = 'still-shell-' + VERSION, MEDIA = 'still-media-1';
+const VERSION = 'v24', SHELL = 'still-shell-' + VERSION, MEDIA = 'still-media-1';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/grain.png', 'fonts/newsreader.woff2', 'fonts/newsreader-italic.woff2', 'fonts/instrument-sans.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png',
-  ...['main', 'ui', 'views', 'player', 'engine', 'audio', 'store', 'scenes', 'figure', 'flower', 'hash', 'data/exercises', 'data/poses', 'data/sessions'].map((f) => `js/${f}.js`)];
+  ...['main', 'ui', 'views', 'player', 'engine', 'audio', 'store', 'scenes', 'figure', 'guide', 'place', 'palette', 'hash', 'data/exercises', 'data/poses', 'data/sessions'].map((f) => `js/${f}.js`)];
 const SOUND = ['bowl-low', 'bowl-high', 'rain', 'ocean', 'forest', 'stream', 'fire', 'wind', 'garden'].map((f) => `audio/ambient/${f}.mp3`), INDEX = 'audio/voice/index.json';
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...FILES, INDEX].map((u) => new Request(u, { cache: 'reload' }))))));
 self.addEventListener('activate', (e) => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== SHELL && k !== MEDIA) await caches.delete(k); await clients.claim(); })()));

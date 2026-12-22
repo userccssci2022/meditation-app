@@ -9,6 +9,21 @@ export const secs = (s) => s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)}:$
 export const toggle = (act, on, label, note = '') => `<button class="row set" role="switch" aria-checked="${!!on}" data-a="${act}"><span><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span><i class="sw"></i></button>`;
 export const stepper = (act, val, label, note = '') => `<div class="row set"><span><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span><span class="step"><button data-a="${act}:-1" aria-label="Less: ${label}">${icon('minus', 20)}</button><output>${val}</output><button data-a="${act}:1" aria-label="More: ${label}">${icon('plus', 20)}</button></span></div>`;
 export const range = (act, val, label) => `<label class="row set"><span><b>${label}</b></span><input type="range" min="0" max="1" step=".01" value="${val}" data-i="${act}" style="--v:${val * 100}%"></label>`;
+/** A dial that scrolls with the thumb, one notch per value. */
+export const ruler = (act, list, cur, label, unit = 'min') => `<div class="ruler" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${list[0]}" aria-valuemax="${list.at(-1)}" aria-valuenow="${cur}" aria-valuetext="${cur} minutes" data-r="${act}"><output>${cur}</output><small>${unit}</small><div class="rs"><div class="rt">${list.map((v) => `<i data-m="${v}" class="${v % 5 && v > 3 ? '' : v % 5 ? 'mid' : 'big'}">${v % 5 ? '' : `<b>${v}</b>`}</i>`).join('')}</div></div></div>`;
+const NOTCH = 13;
+export function wireRuler(el, onChange) {
+  $$('.ruler', el).forEach((r) => { const sc = $('.rs', r), ticks = $$('i', sc), list = ticks.map((t) => +t.dataset.m), out = $('output', r); let cur = +r.getAttribute('aria-valuenow'), hot = false;
+    const show = (v) => { if (v === cur) return; cur = v; out.textContent = v; r.setAttribute('aria-valuenow', v); r.setAttribute('aria-valuetext', v + ' minutes'); buzz(); onChange(r.dataset.r, v); }, to = (v, smooth) => sc.scrollTo({ left: list.indexOf(v) * NOTCH, behavior: smooth ? 'smooth' : 'instant' });
+    const near = (v) => list.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); to(near(cur)); if (!list.includes(cur)) out.textContent = cur; requestAnimationFrame(() => { to(near(cur)); setTimeout(() => { hot = true; }, 60); });
+    sc.addEventListener('scroll', () => { if (hot && sc.isConnected) show(list[Math.max(0, Math.min(list.length - 1, Math.round(sc.scrollLeft / NOTCH)))]); }, { passive: true });
+    r.addEventListener('click', (e) => { const x = e.clientX - sc.getBoundingClientRect().left - sc.clientWidth / 2, t = e.target.closest('[data-m]'), v = t ? +t.dataset.m : list[Math.max(0, Math.min(list.length - 1, Math.round((sc.scrollLeft + x) / NOTCH)))]; to(v, !calmUI()); show(v); });
+    r.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key]; if (!d) return; e.preventDefault(); const v = list[Math.max(0, Math.min(list.length - 1, list.indexOf(near(cur)) + d))]; to(v); show(v); }); });
+}
+export const calmUI = () => document.documentElement.dataset.calm === '1';
+/** A light tap in the hand where the browser offers one: vibration on Android, the switch control's own tick on recent iOS. */
+let tapEl = null; export const haptics = { on: true };
+export function buzz() { if (!haptics.on) return; try { if (navigator.vibrate) { navigator.vibrate(4); return; } if (!tapEl) { tapEl = document.createElement('label'); tapEl.setAttribute('aria-hidden', 'true'); tapEl.style.cssText = 'position:fixed;left:-99px;opacity:0;pointer-events:none'; tapEl.innerHTML = '<input type="checkbox" switch tabindex="-1">'; document.body.append(tapEl); } tapEl.click(); } catch {} }
 export const choice = (act, list, cur) => `<div class="choice" role="radiogroup">${list.map(([v, l]) => `<button role="radio" aria-checked="${String(v) === String(cur)}" data-a="${act}:${v}">${l}</button>`).join('')}</div>`;
 
 /** Delegated events: data-a="name:arg" for taps, data-i="name" for inputs. */

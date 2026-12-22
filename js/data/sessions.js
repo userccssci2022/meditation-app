@@ -42,16 +42,18 @@ export const PATTERNS = {
 };
 export const customPhases = (c) => [['in', c.i, 1], ['hold', c.h1, 1], ['out', c.o, 0], ['rest', c.h2, 0]].filter((p) => p[1] > 0);
 
+// id, name, description, short name for the mixer
 export const SOUNDS = [
-  ['rain', 'Rain', 'Soft rain on open ground'], ['ocean', 'Ocean waves', 'Slow waves drawing back over foam'], ['forest', 'Forest', 'Birdsong between the trees'],
-  ['stream', 'Mountain stream', 'Water over stones'], ['fire', 'Fireplace', 'Low flame and small cracks'], ['wind', 'Wind', 'Wind through cottonwoods'],
-  ['garden', 'Japanese garden', 'Water spout, dripping basin, bamboo'], ['bowls', 'Singing bowls', 'Struck now and then, never on a beat'],
-  ['brown', 'Brown noise', 'Deep and even'], ['pink', 'Pink noise', 'Balanced, like distant rain'], ['pads', 'Atmospheric pads', 'Slow chords that drift']
+  ['rain', 'Rain', 'Soft rain on open ground', 'Rain'], ['ocean', 'Ocean waves', 'Slow swell breaking on a rocky shore', 'Waves'], ['stream', 'Mountain stream', 'A brook over stones', 'Stream'], ['thunder', 'Distant thunder', 'Far off, minutes apart', 'Thunder'],
+  ['forest', 'Forest', 'Birdsong between the trees', 'Forest'], ['wind', 'Wind', 'Wind through cottonwoods', 'Wind'], ['night', 'Summer night', 'Crickets across a field', 'Night'], ['fire', 'Fireplace', 'Low flame and small cracks', 'Fire'],
+  ['garden', 'Japanese garden', 'Water spout, dripping basin, bamboo', 'Garden'], ['bowls', 'Singing bowls', 'Struck now and then, never on a beat', 'Bowls'], ['pads', 'Atmospheric pads', 'Slow chords that drift', 'Pads'], ['brown', 'Brown noise', 'Deep and even', 'Brown'], ['pink', 'Pink noise', 'Balanced, like distant rain', 'Pink']
 ];
 export const MIXES = [
   { id: 'm-rain', name: 'Rain at the window', layers: { rain: .6, brown: .22 } },
   { id: 'm-shore', name: 'Evening shore', layers: { ocean: .6, pads: .25 } },
   { id: 'm-garden', name: 'Temple garden', layers: { garden: .6, bowls: .35, wind: .15 } },
+  { id: 'm-storm', name: 'Storm passing', layers: { rain: .5, thunder: .55, wind: .25 } },
+  { id: 'm-field', name: 'Summer field', layers: { night: .5, wind: .2, pads: .15 } },
   { id: 'm-cabin', name: 'Cabin', layers: { fire: .6, wind: .3 } },
   { id: 'm-valley', name: 'Valley morning', layers: { forest: .5, stream: .4 } }
 ];
