@@ -28,7 +28,7 @@ export const choice = (act, list, cur) => `<div class="choice" role="radiogroup"
 
 /** Delegated events: data-a="name:arg" for taps, data-i="name" for inputs. */
 export function wire(el, on) {
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; if (b.matches('.btn,.heart,.step button,[role=radio],[role=switch],[role=tab]')) buzz(); const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } });
   el.addEventListener('input', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; if (b.type === 'range') b.style.setProperty('--v', (b.value - b.min) / (b.max - b.min) * 100 + '%'); on[b.dataset.i]?.(b.value, b, e); });
 }
 let toastT = 0;
@@ -48,7 +48,11 @@ export function sheet({ render, on = {}, mount, tall = false, label = '', onClos
   let y0 = null, dy = 0, t0 = 0; const g = $('.grab', w);
   g.addEventListener('pointerdown', (e) => { if (e.target.closest('.x')) return; y0 = e.clientY; t0 = e.timeStamp; dy = 0; g.setPointerCapture(e.pointerId); panel.style.transition = 'none'; });
   g.addEventListener('pointermove', (e) => { if (y0 === null) return; dy = Math.max(0, e.clientY - y0); panel.style.transform = `translateY(${dy}px)`; });
-  const up = (e) => { if (y0 === null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 110 || dy / Math.max(1, e.timeStamp - t0) > .6) api.close(); }; g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  const up = (e) => { if (y0 === null) return; y0 = null; panel.style.transition = ''; panel.style.transform = ''; if (dy > 110 || dy > 24 && dy / Math.max(1, e.timeStamp - t0) > .6) api.close(); }; g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  // the content pulls the sheet down too, once it is scrolled to the top
+  let tx = 0, ty = null, pull = false; body.addEventListener('touchstart', (e) => { ty = body.scrollTop <= 0 && e.touches.length === 1 && !e.target.closest('input,.layer,.ruler,.drag,.mixes,.fader') ? e.touches[0].clientY : null; tx = e.touches[0].clientX; pull = false; t0 = e.timeStamp; }, { passive: true });
+  body.addEventListener('touchmove', (e) => { if (ty === null) return; const d = e.touches[0].clientY - ty; if (!pull) { if (d < -4 || Math.abs(e.touches[0].clientX - tx) > 14) { ty = null; return; } if (d < 7) return; pull = true; panel.style.transition = 'none'; } if (e.cancelable) e.preventDefault(); y0 = 0; dy = Math.max(0, d - 7); panel.style.transform = `translateY(${dy}px)`; }, { passive: false });
+  for (const n of ['touchend', 'touchcancel']) body.addEventListener(n, (e) => { if (pull) up(e); ty = null; pull = false; });
   $('#sheets').append(w); api.redraw(); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('on'))); $('.x', w).focus({ preventScroll: true }); return api;
 }
 export const confirmSheet = (title, text, yes, act) => sheet({ label: title, render: () => `<h2>${title}</h2><p class="lead">${text}</p><button class="btn warn" data-a="yes">${yes}</button><button class="btn ghost" data-a="no">Keep it</button>`, on: { yes: (_, s) => { s.close(); act(); }, no: (_, s) => s.close() } });

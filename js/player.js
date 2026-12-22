@@ -1,5 +1,5 @@
 // Full-screen session player: stretching, breathing, sitting and resting share one engine and one timeline.
-import { $, $$, esc, clock, toast, mins, sheet } from './ui.js';
+import { $, $$, esc, clock, toast, mins, sheet, buzz } from './ui.js';
 import { icon } from './scenes.js';
 import { place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
@@ -45,7 +45,9 @@ class Player {
     <footer><button class="ib big" data-p="prev" aria-label="Back">${icon('prev', 28)}</button><button class="go" data-p="toggle" aria-label="Pause">${icon('pause', 34)}</button><button class="ib big" data-p="next" aria-label="Next">${icon('next', 28)}</button></footer>`;
     const on = { leave: () => this.leave(), voice: () => this.voice(), mix: () => mixerSheet(), restore: () => A.restore().then(() => { this.offStatusOk = 1; $('.restore', this.el).hidden = true; this.sync(); }), prev: () => this.eng.prev(), next: () => this.eng.next(), toggle: () => this.toggle(), more: () => { this.eng.extend(15); this.paint(); }, done: () => this.close(), fav: (b) => { const f = toggleFav(this.session.ref); b.setAttribute('aria-pressed', f); }, again: () => { const s = this.session; this.close(true); setTimeout(() => play(s), 520); } };
     this.el.addEventListener('click', (e) => { const wasDim = this.el.classList.contains('idle') || !$('.dim', this.el).hidden; this.touch(); const b = e.target.closest('[data-p]'); if (b && !(wasDim && b.dataset.p !== 'restore' && this.quiet())) on[b.dataset.p]?.(b); });
-    this.el.addEventListener('pointerdown', () => { this.dimAt = Date.now(); }); this.dimAt = Date.now();
+    this.el.addEventListener('pointerdown', () => { this.dimAt = Date.now(); }); // swipe the figure for the next or previous move
+    let sx = null, sy = 0; this.el.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = e.target.closest('.room') && t.clientX > 26 && t.clientX < innerWidth - 26 ? t.clientX : null; sy = t.clientY; }, { passive: true }); this.el.addEventListener('touchmove', (e) => { if (sx !== null) { const d = e.touches[0].clientX - sx; $('.figbox', this.el)?.style.setProperty('transform', `translateX(${d * .55}px)`); } }, { passive: true });
+    this.el.addEventListener('touchend', (e) => { if (sx === null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null; const f = $('.figbox', this.el); if (f) { f.style.transition = 'transform .5s var(--spring)'; f.style.transform = ''; setTimeout(() => { f.style.transition = ''; }, 500); } if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.6) { buzz(); dx < 0 ? this.eng.next() : this.eng.prev(); } }, { passive: true }); this.dimAt = Date.now();
   }
   quiet() { return ['sit', 'rest', 'breath'].includes(this.eng.step?.type) && this.eng.state === 'running'; }
   touch() { this.dimAt = Date.now(); this.el.classList.remove('idle'); $('.dim', this.el).hidden = true; }

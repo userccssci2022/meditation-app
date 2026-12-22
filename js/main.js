@@ -6,11 +6,12 @@ import * as V from './views.js';
 const TABS = [['today', 'Today'], ['stretch', 'Stretch'], ['breathe', 'Breathe'], ['sit', 'Meditate'], ['sound', 'Sound']];
 const IC = { today: 'today', stretch: 'move', breathe: 'breathe', sit: 'sit', sound: 'sound' };
 const ROUTES = { today: [V.today, 'today'], stretch: [V.stretch, 'stretch'], routine: [V.routineView, 'stretch'], edit: [V.routineEditor, 'stretch'], breathe: [V.breathe, 'breathe'], sit: [V.sit, 'sit'], sound: [V.sound, 'sound'], build: [V.builder, 'today'], activity: [V.activity, 'today'], settings: [V.settings, 'today'] };
-let cur = null; const scrolls = {};
+let cur = null; const scrolls = {}, DEPTH = { routine: 1, activity: 1, settings: 1, build: 1, edit: 2 }, trail = [];
 
 function show() {
   const [, name = 'today', arg = ''] = (location.hash || '#/today').slice(1).split('/'), [view, tab] = ROUTES[name] || ROUTES.today, key = name + arg;
-  if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), 260); }
+  const here = location.hash || '#/today', dir = cur ? Math.sign((DEPTH[name] || 0) - (DEPTH[cur.name] || 0)) : 0; if (trail.at(-2) === here) trail.pop(); else if (trail.at(-1) !== here) trail.push(here); document.body.dataset.dir = dir > 0 ? 'in' : dir < 0 ? 'out' : '';
+  if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), dir ? 400 : 260); }
   $$('.sheet').forEach((s) => $('.x', s).click());
   const el = document.createElement('div'); el.className = 'view v-' + name; document.body.dataset.full = ['sit', 'breathe'].includes(name) ? '1' : ''; $('#main').append(el); cur = { el, view, arg, key, name };
   view.enter?.(arg); wire(el, Object.fromEntries(Object.entries(view.on).map(([k, f]) => [k, (a, b, e) => f(a, b, e, arg)]))); draw(); if (['today', 'stretch', 'sound'].includes(name)) el.scrollTop = scrolls[key] || 0;
@@ -20,6 +21,8 @@ function draw() {
   const { el, view, arg } = cur, y = el.scrollTop, xs = $$('.tabs2, .mixes', el).map((x) => x.scrollLeft), a = document.activeElement, act = el.contains(a) ? a.dataset.a : null, lab = a?.getAttribute?.('aria-label'); el.innerHTML = view.render(arg); view.mount?.(el, arg); el.scrollTop = y; $$('.tabs2, .mixes', el).forEach((x, i) => { x.scrollLeft = xs[i] || 0; });
   if (act) { const n = $$('[data-a]', el).find((x) => x.dataset.a === act && (!lab || x.getAttribute('aria-label') === lab)); n?.focus({ preventScroll: true }); }
 }
+// Back returns through the real history, so the edge swipe and the button agree.
+V.setBack((h) => { if (trail.at(-2) === '#' + h) history.back(); else { trail.pop(); location.replace('#' + h); } });
 V.setRedraw(() => cur && draw());
 
 // ---- offline: the shell is cached on install, then sounds and voice are saved in the background
