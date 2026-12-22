@@ -9,7 +9,7 @@ import { S } from './store.js';
 
 const BASE = new URL('../audio/', import.meta.url).href;
 const RECORDED = { rain: [22, 5, .03], ocean: [38, 7, .05], forest: [34, 6, .015], stream: [24, 5, .03], fire: [24, 4, .02], wind: [30, 8, .05], garden: [20, 5, .02] }; // passage, crossfade, speed variation
-const TRIM = { rain: .95, ocean: 1.1, forest: .8, stream: .8, fire: 1.05, wind: .9, garden: .5, bowls: .5, brown: .85, pink: .42, pads: .55 };
+const TRIM = { rain: 1.2, ocean: 1.05, forest: 1.6, stream: 1.05, fire: 1.4, wind: 1.05, garden: .95, bowls: .65, brown: .55, pink: .33, pads: .43 };
 const rnd = (a, b) => a + Math.random() * (b - a);
 const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
@@ -111,7 +111,7 @@ class Layer {
     this.timer = setInterval(() => this.pump(), 2000);
     this.prepare().then(() => { if (!this.dead) { this.next = ctx.currentTime + .05; this.nextDrip = ctx.currentTime + 2; this.nextWood = ctx.currentTime + rnd(7, 14); this.nextDrift = ctx.currentTime + 6; this.ready = true; this.pump(); } }).catch(() => { this.failed = true; listeners.forEach((f) => f('missing', id)); });
   }
-  gainFor(l) { return Math.pow(l, 1.6) * (TRIM[this.id] || 1) * 1.6; }
+  gainFor(l) { return Math.pow(l, 1.6) * (TRIM[this.id] || 1) * 2.1; }
   setLevel(l, t = .25) { this.level = l; const now = ctx.currentTime, p = this.out.gain, s = this.send.gain, v = this.gainFor(l); p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(v, now, t / 3); s.setTargetAtTime(v, now, t / 3); }
   async prepare() {
     if (RECORDED[this.id]) this.buf = await load(`ambient/${this.id}.mp3`);

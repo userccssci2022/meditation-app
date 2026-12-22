@@ -1,7 +1,72 @@
-# Still
+# STILL
 
-A small meditation timer + breathing guide. Vanilla HTML/CSS/JS, installable PWA, works offline.
+Stretching, breathing, meditation and ambient sound in one calm place. A Progressive Web App for iPhone: no account, no backend, no build step. Everything you save stays on your device.
 
-Zen look: washi paper, an ink ensō that breathes with you, one vermilion mark. Follows the iPhone's light/dark setting.
+- **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
+- **Breathe**: gentle, extended exhale, equal, box and more, or set every phase yourself
+- **Meditate**: mindfulness, body scan, morning, evening, stress release and silent, from 1 minute up
+- **Sound**: 11 layers you can blend, save as mixes and carry through any session
+- **Sessions**: chain stretching, breathing, meditation and rest into one routine
 
-Open on iPhone in Safari → Share → Add to Home Screen.
+## Put it online
+
+The whole folder is the website. Any static host with **HTTPS** works (offline use and Add to Home Screen need it).
+
+**GitHub Pages**: repository → Settings → Pages → Deploy from a branch → choose the branch and `/ (root)` → Save. The address appears there after a minute or so. All paths are relative, so a sub-folder address is fine.
+
+**Netlify, Cloudflare Pages or similar**: upload the folder. No build command; the publish directory is the root.
+
+You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `manifest.webmanifest` at the top level next to `index.html`.
+
+## Install on iPhone
+
+1. Open the address in **Safari**.
+2. Share → **Add to Home Screen** → Add.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 13 MB). Settings says "Everything is saved" when it can run offline.
+
+The Home Screen app and the Safari tab may keep separate data. Use Settings → backup to move it, and make a backup now and then, because clearing website data removes your history.
+
+## What iPhone limits
+
+- STILL asks the screen to stay awake during a session. Low Power Mode or an older iOS can refuse.
+- Sound may keep playing with the screen locked, but iOS can stop any web app in the background, and a call or another app can interrupt it. STILL restarts the sound when you return, or asks for one tap.
+- After the page has been frozen, stretching and breathing wait for you, paused. A meditation keeps real time.
+
+## Run it locally
+
+```
+node tests/serve.js 8080     # then open http://localhost:8080
+```
+
+## Change it
+
+Plain ES modules; nothing to compile. **After changing any app file, raise `VERSION` in `sw.js`**, or installed copies keep the old one. If you replace a sound but keep its file name, also raise the number in `still-media-1`.
+
+| Where | What |
+|---|---|
+| `js/data/` | exercises, routines, poses, meditations, breathing patterns, sound mixes |
+| `js/engine.js` | turns a session into timed steps, driven by the clock |
+| `js/audio.js` | sound layers, bells, voice, interruption recovery |
+| `js/player.js`, `js/views.js` | session player and the other screens |
+| `js/figure.js`, `js/scenes.js`, `js/flower.js` | drawn figure, landscapes, breathing guide |
+| `js/store.js` | saved data (localStorage, copied to IndexedDB) |
+
+If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` and `index-voice.sh` make the recordings.
+
+## Tests
+
+```
+node tests/engine.test.mjs           # timing of every routine, sitting and pattern
+node tests/e2e.js [part,part]        # drives every screen, timer and saved item
+node tests/audio.js <outdir>         # records and measures what the sound engine really plays
+node tests/offline.js                # runs with the server gone, then takes an update
+node tests/shots.js <outdir> dark 375 667
+```
+
+All but the first need Playwright with Chromium.
+
+## Care
+
+General wellness guidance, not medical advice. Stretch to mild tension, never pain. If a breathing pattern makes you light-headed, go back to normal breathing. Ask a clinician first if you are injured, pregnant or have a condition that affects movement or breathing.
+
+Sound, voice and font sources are in [CREDITS.md](CREDITS.md).

@@ -27,7 +27,7 @@ export function scene(kind, { small = false, dark = isDark() } = {}) {
   const k = C[kind] ? kind : 'day', c = C[k][dark ? 1 : 0], r = seeded([...k].reduce((a, x) => a * 31 + x.charCodeAt(0) | 0, 7)), id = 's' + ++uidn; for (let i = 0; i < 4; i++) r();
   const L = [], rest = { morning: [262, 214, 40], day: [292, 148, 32], evening: [206, 250, 48], night: [286, 124, 27], pond: [200, 186, 38], hills: [128, 196, 42], reeds: [250, 170, 46], stone: [200, 196, 0] }[k];
   L.push(`<rect width="400" height="560" fill="url(#${id})"/>`);
-  if (k === 'night' && !small) for (let i = 0; i < 34; i++) L.push(`<circle cx="${f(r() * 400)}" cy="${f(r() * 230)}" r="${f(.5 + r() * .9)}" fill="${c[2]}" opacity="${f(.25 + r() * .5)}"/>`);
+  if (k === 'night' && !small) for (let i = 0; i < 34; i++) { const x = r() * 400, y = r() * 230, s = `<circle cx="${f(x)}" cy="${f(y)}" r="${f(.5 + r() * .9)}" fill="${c[2]}" opacity="${f(.25 + r() * .5)}"/>`; if (x < 118 || x > 282 || y > 110) L.push(s); } // leave the clock clear
   if (k !== 'stone') L.push(`<g class="light"><circle cx="${rest[0]}" cy="${rest[1]}" r="${rest[2] * 1.9}" fill="${c[2]}" opacity=".13"/>${k === 'night' ? `<path d="${moon(...rest)}" fill="${c[2]}"/>` : `<circle cx="${rest[0]}" cy="${rest[1]}" r="${rest[2]}" fill="${c[2]}" opacity="${k === 'day' || k === 'reeds' ? .85 : 1}"/>`}</g>`);
   if (['morning', 'day', 'hills', 'evening', 'night'].includes(k)) {
     L.push(`<path d="${ridge(r, 292, 34, 6)}" fill="${c[3]}"/><path d="${ridge(r, 330, 26, 5)}" fill="${c[4]}"/>`);

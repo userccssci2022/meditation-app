@@ -1,5 +1,7 @@
 # Still: improvement audit (2026-10-21)
 
+> History of the first version of the app, before the rebuild. File names and features below refer to that version.
+
 Audit method: drove the live app headless at 390x844 through a full Box 4·4·4·4 session
 (Begin → settle → breathing → pause → resume → done), then read `index.html`, `style.css`, `app.js`.
 
