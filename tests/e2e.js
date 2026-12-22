@@ -11,7 +11,7 @@ const tap = async (p, s) => { await p.locator(s).last().click({ timeout: 4000 })
 const dial = async (p, n) => { await p.locator('.view:not(.bye) .ruler').waitFor(); await p.evaluate((x) => document.querySelector(`.view:not(.bye) .ruler [data-m="${x}"]`).click(), n); await wait(p, 200); assert.equal(await p.locator('.view:not(.bye) .ruler').getAttribute('aria-valuenow'), String(n)); };
 
 P.nav = async (p) => { // every tab, every back button, every sheet close, every exercise sheet
-  for (const t of ['stretch', 'breathe', 'sit', 'sound', 'today']) { await tap(p, `#tabs [data-t=${t}]`); assert.equal(await p.evaluate(() => location.hash), '#/' + t); assert.equal(await p.locator('#tabs [aria-current]').getAttribute('data-t'), t); }
+  for (const t of ['stretch', 'breathe', 'sit', 'sound', 'today']) { await tap(p, `#tabs [data-t=${t}]`); assert.equal(await p.evaluate(() => location.hash), '#/' + t); await p.waitForFunction((k) => document.querySelector('#tabs [aria-current]')?.dataset.t === k, t, { timeout: 2000 }); }
   for (const t of ['activity', 'settings']) { await tap(p, `[data-a=${t}]`); await tap(p, '[data-a=back]'); assert.equal(await p.evaluate(() => location.hash), '#/today'); }
   await tap(p, '[data-a=choose]'); await tap(p, '.sheet [data-a="pick:f-night"]'); assert.match(await txt(p, '.lead1 h2'), /Before bed/); await tap(p, '.lead1 [data-a^="build:"]'); await tap(p, '[data-a=back]');
   await goto(p, '#/stretch'); assert((await p.locator('.grid button').count()) >= 10); await tap(p, '[data-a="seg:moves"]'); for (const a of ['neck', 'spine', 'hips', 'legs', 'calves', 'whole', 'fav', 'all']) { await tap(p, `[data-a="area:${a}"]`); assert(a === 'fav' || await p.locator('.grid button').count() > 3); }
