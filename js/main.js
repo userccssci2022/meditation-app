@@ -28,7 +28,7 @@ async function offline() {
   if (!('serviceWorker' in navigator)) return;
   try {
     const had = !!navigator.serviceWorker.controller, reg = await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'media') { off = e.data; offText(); } });
-    const ask = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'media' })); setTimeout(ask, 1500); addEventListener('still:offline?', () => { offText(); ask(); }); addEventListener('online', ask);
+    const ask = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'media', second: S.settings.voiceSrc === 'studio2' })); setTimeout(ask, 1500); addEventListener('still:offline?', () => { offText(); ask(); }); addEventListener('online', ask);
     const fresh = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('A new version is ready', ['Update', () => reg.waiting.postMessage({ type: 'skip' })]); }; fresh(); reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', fresh)); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && !$('#player')) { re = true; location.reload(); } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   } catch {}

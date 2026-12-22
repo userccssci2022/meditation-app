@@ -2,25 +2,28 @@
 //   ambience layers → drift → ambience bus → duck ┐
 //   voice bus ─────────────────────────────────────┼→ master → limiter → out
 //   bells & breath cues ───────────────────────────┘
-// Recorded layers are never simply looped: overlapping passages from random places in the recording are cross-faded
-// (equal power) and scheduled well ahead on the audio clock, so there is no seam and no fixed repeat.
+// Recorded layers are never simply looped. Each has several half-minute chapters that play in a shuffled order, each entered at
+// a random place, with equal-power crossfades scheduled on the audio clock. Only two chapters per layer are held in memory.
 import { hash } from './hash.js';
 import { S } from './store.js';
 
 const BASE = new URL('../audio/', import.meta.url).href;
-const RECORDED = { rain: [22, 5, .03], ocean: [38, 7, .05], forest: [34, 6, .015], stream: [24, 5, .03], fire: [24, 4, .02], wind: [30, 8, .05], garden: [20, 5, .02] }; // passage, crossfade, speed variation
-const TRIM = { rain: 1.2, ocean: 1.05, forest: 1.6, stream: 1.05, fire: 1.4, wind: 1.05, garden: .95, bowls: .65, brown: .55, pink: .33, pads: .43 };
+// chapters, crossfade, speed variation, sample rate kept in memory
+const RECORDED = { rain: [5, 5, .03, 32000], ocean: [8, 6, .04, 24000], forest: [8, 6, .012, 32000], stream: [5, 5, .03, 32000], fire: [6, 4, .02, 32000], wind: [5, 7, .05, 24000], garden: [2, 5, .02, 32000], night: [6, 6, .01, 24000], pads: [7, 9, 0, 24000] };
+const TRIM = { rain: 1.3, ocean: .95, forest: 1.05, stream: 1.2, fire: 1.15, wind: .95, garden: 1.05, bowls: .62, brown: .46, pink: .33, pads: 1.35, night: 1.25, thunder: .85 }, THUNDER = 6;
+const FAR = 45 * 60; // how much sound is queued before the screen locks, in case the page is put to sleep
 const rnd = (a, b) => a + Math.random() * (b - a);
 const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 let ctx = null, g = null, wanted = false, status = 'idle';
 const buffers = new Map(), loading = new Map(), layers = new Map();
 const listeners = new Set();
-let voiceIndex = {};
-export const voiceReady = fetch(BASE + 'voice/index.json').then((r) => r.json()).then((j) => { voiceIndex = j; }).catch(() => {});
+const VOICES = { studio: 'voice', studio2: 'voice2' }, index = { voice: {}, voice2: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
+const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
+export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
 const setStatus = (s) => { if (s !== status) { status = s; listeners.forEach((f) => f(s)); } };
-export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()] });
+export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], mb: [...layers.values()].flatMap((l) => l.hold).concat([...buffers.values()], Object.values(noiseCache)).reduce((a, b) => a + b.length * b.numberOfChannels * 4 / 1048576, 0), queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
 export const context = () => ctx;
 export const tap = () => g?.limiter;
 
@@ -29,10 +32,10 @@ function build() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   ctx = new AC({ latencyHint: 'playback' });
   const n = (v = 1) => { const x = ctx.createGain(); x.gain.value = v; return x; };
-  g = { master: n(S.settings.master), amb: n(1), duck: n(1), voice: n(1), bell: n(1), send: n(1), limiter: ctx.createDynamicsCompressor() };
+  g = { master: n(S.settings.master), amb: n(1), duck: n(1), voice: n(1), bell: n(1), send: n(1), sleep: n(1), limiter: ctx.createDynamicsCompressor() };
   Object.assign(g.limiter.threshold, { value: -8 }); g.limiter.knee.value = 6; g.limiter.ratio.value = 12; g.limiter.attack.value = .004; g.limiter.release.value = .22;
   const rev = ctx.createConvolver(); rev.buffer = impulse(3.4); const revOut = n(.5);
-  g.amb.connect(g.duck); g.duck.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
+  g.amb.connect(g.duck); g.duck.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
   g.send.connect(rev); rev.connect(revOut); revOut.connect(g.duck);
   g.master.connect(g.limiter); g.limiter.connect(ctx.destination);
   ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); };
@@ -64,7 +67,7 @@ export async function restore() { // after a call, Siri or another app took the 
   if (ctx.state === 'running' && ctx.currentTime > t0) { setStatus('running'); keepAlive(true); return ctx; }
   const old = ctx, mix = Object.fromEntries([...layers].map(([k, l]) => [k, l.level])); layers.forEach((l) => l.kill()); layers.clear();
   try { old.onstatechange = null; old.close(); } catch {}
-  build(); try { await ctx.resume(); } catch {} setMix(mix, 1); keepAlive(true); stuck = 0; return ctx;
+  const left = sleepAt ? sleepAt - t0 : 0; build(); try { await ctx.resume(); } catch {} setMix(mix, 1); if (left > 0) sleepIn(left); keepAlive(true); stuck = 0; return ctx;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 document.addEventListener('pointerdown', () => { if (ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true });
@@ -86,14 +89,18 @@ let holdSession = false;
 const refresh = () => { wanted = holdSession || layers.size > 0; keepAlive(wanted); if (!wanted) setStatus('idle'); };
 export const sessionAudio = (on) => { holdSession = on; refresh(); };
 
-async function load(path) {
+const decoders = {};
+const decode = (data, rate) => { // decoding at a lower rate keeps less in memory; the source node brings it back up
+  let c = ctx; if (rate && rate < ctx.sampleRate) try { c = decoders[rate] ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, rate); } catch { c = ctx; }
+  return new Promise((ok, no) => { const q = c.decodeAudioData(data, ok, no); q?.then?.(ok, no); });
+};
+async function load(path, rate) {
   if (buffers.has(path)) { const b = buffers.get(path); buffers.delete(path); buffers.set(path, b); return b; }
   if (loading.has(path)) return loading.get(path);
   const p = (async () => {
     const r = await fetch(BASE + path); if (!r.ok) throw new Error(path + ' ' + r.status);
-    const a = await r.arrayBuffer(); const b = await new Promise((ok, no) => { const q = ctx.decodeAudioData(a, ok, no); q?.then?.(ok, no); });
-    buffers.set(path, b);
-    if (path.startsWith('voice/')) { const vs = [...buffers.keys()].filter((k) => k.startsWith('voice/')); if (vs.length > 60) buffers.delete(vs[0]); }
+    const a = await r.arrayBuffer(); const b = await decode(a, rate); if (!rate) buffers.set(path, b);
+    if (path.startsWith('voice')) { const vs = [...buffers.keys()].filter((k) => k.startsWith('voice')); if (vs.length > 40) buffers.delete(vs[0]); }
     return b;
   })().finally(() => loading.delete(path));
   loading.set(path, p); return p;
@@ -102,48 +109,60 @@ async function load(path) {
 // ---- ambience ------------------------------------------------------------
 const curve = (up) => Float32Array.from({ length: 65 }, (_, i) => Math.sin((up ? i / 64 : 1 - i / 64) * Math.PI / 2));
 const UP = curve(true), DOWN = curve(false);
+const shapeOf = (id) => ({ far: 0, pan: 0, life: .5, ...S.shape[id] });
 class Layer {
   constructor(id, level) {
-    this.id = id; this.level = level; this.nodes = new Set(); this.next = 0; this.dead = false;
-    this.out = ctx.createGain(); this.out.gain.value = 0; this.drift = ctx.createGain(); this.drift.connect(this.out); this.out.connect(g.amb);
-    this.send = ctx.createGain(); this.send.gain.value = 0; this.send.connect(g.send);
-    this.setLevel(level, 2.5);
+    this.id = id; this.level = level; this.nodes = new Set(); this.next = 0; this.dead = false; this.plan = []; this.hold = [];
+    this.out = ctx.createGain(); this.out.gain.value = 0; this.drift = ctx.createGain(); this.tone = ctx.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.Q.value = .3; this.place = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    this.drift.connect(this.tone); this.tone.connect(this.place); this.place.connect(this.out); this.out.connect(g.amb); this.room = ctx.createGain(); this.room.gain.value = 0; this.place.connect(this.room);
+    this.send = ctx.createGain(); this.send.gain.value = 0; this.send.connect(g.send); this.room.connect(this.send);
+    this.shape(0); this.setLevel(level, 2.5);
     this.timer = setInterval(() => this.pump(), 2000);
-    this.prepare().then(() => { if (!this.dead) { this.next = ctx.currentTime + .05; this.nextDrip = ctx.currentTime + 2; this.nextWood = ctx.currentTime + rnd(7, 14); this.nextDrift = ctx.currentTime + 6; this.ready = true; this.pump(); } }).catch(() => { this.failed = true; listeners.forEach((f) => f('missing', id)); });
+    this.prepare().then(() => { if (!this.dead) { this.next = ctx.currentTime + (this.id === 'thunder' ? 1.5 : .05); this.nextDrip = ctx.currentTime + 2; this.nextWood = ctx.currentTime + rnd(7, 14); this.nextDrift = ctx.currentTime + 6; this.ready = true; this.pump(); } }).catch(() => { this.failed = true; listeners.forEach((f) => f('missing', id)); });
   }
-  gainFor(l) { return Math.pow(l, 1.6) * (TRIM[this.id] || 1) * 2.1; }
+  /** far: softer, duller and more reverberant. pan: left to right. life: how much it changes. */
+  shape(t = .1) { const s = this.form = shapeOf(this.id), now = ctx.currentTime, to = (p, v) => (t ? p.setTargetAtTime(v, now, t) : (p.value = v)); to(this.tone.frequency, Math.min(ctx.sampleRate / 2.1, 20000 * Math.pow(.055, s.far))); to(this.room.gain, s.far * .9); if (this.place.pan) to(this.place.pan, s.pan * .85); if (t) this.setLevel(this.level, t * 3); }
+  gainFor(l) { return Math.pow(l, 1.6) * (TRIM[this.id] || 1) * 2.1 * (1 - .4 * (this.form?.far || 0)); }
   setLevel(l, t = .25) { this.level = l; const now = ctx.currentTime, p = this.out.gain, s = this.send.gain, v = this.gainFor(l); p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(v, now, t / 3); s.setTargetAtTime(v, now, t / 3); }
   async prepare() {
-    if (RECORDED[this.id]) this.buf = await load(`ambient/${this.id}.mp3`);
-    if (this.id === 'bowls') [this.low, this.high] = await Promise.all([load('ambient/bowl-low.mp3'), load('ambient/bowl-high.mp3')]);
+    const R = RECORDED[this.id]; if (R) { this.bag = []; this.hold = [await this.chapter()]; this.chapter().then((b) => { if (!this.dead) this.hold.push(b); }).catch(() => {}); }
+    if (this.id === 'bowls') { const [low, high, deep, soft] = await Promise.all(['low', 'high', 'deep', 'soft'].map((k) => load(`ambient/bowl-${k}.mp3`))); this.bowls = [[low, [1, 1.125, 1.5], 1], [high, [.75, .667, 1], .6], [deep, [.952, 1.071], 1.1], [soft, [1.015, .761], .9]]; }
+    if (this.id === 'thunder') { this.bag = []; this.hold = [await this.chapter()]; }
     if (this.id === 'brown' || this.id === 'pink') this.buf = noise(this.id);
   }
-  track(n) { this.nodes.add(n); n.onended = () => this.nodes.delete(n); return n; }
+  async chapter() { // the next chapter from a shuffled bag, never the same one twice running
+    const n = this.id === 'thunder' ? THUNDER : RECORDED[this.id][0]; if (!this.bag.length) { this.bag = [...Array(n).keys()].sort(() => Math.random() - .5); if (n > 1 && this.bag.at(-1) === this.lastCh) this.bag.unshift(this.bag.pop()); }
+    const k = (this.lastCh = this.bag.pop()); return load(`ambient/${this.id}-${k + 1}.mp3`, RECORDED[this.id]?.[3] || 24000);
+  }
+  rotate() { if (this.turning || this.dead || this.hold.length < 2 && !this.fresh) { this.fresh = true; return; } this.turning = true; this.chapter().then((b) => { if (!this.dead) { this.hold.push(b); if (this.hold.length > 2) this.hold.shift(); this.played = Math.max(0, (this.played ?? 0) - 1); } }).catch(() => {}).finally(() => { this.turning = false; }); }
+  track(n) { this.nodes.add(n); n.onended = () => { this.nodes.delete(n); try { n.disconnect(); } catch {} }; return n; }
   pump() {
-    if (!this.ready || this.dead) return; const ahead = ctx.currentTime + (document.hidden ? 150 : 50), now = ctx.currentTime;
+    if (!this.ready || this.dead) return; const now = ctx.currentTime, hid = document.hidden, ahead = now + (hid ? FAR : 32), near = now + (hid ? 240 : 32), life = this.form.life;
     if (this.next < now - .2) this.next = now + .05;
     // slow, irregular swell so nothing sits perfectly still
-    if (now > this.nextDrift) { this.drift.gain.setTargetAtTime(this.id === 'brown' || this.id === 'pink' ? rnd(.92, 1.05) : rnd(.76, 1.08), now, 5); this.nextDrift = now + rnd(9, 20); }
+    if (now > this.nextDrift) { const still = this.id === 'brown' || this.id === 'pink', k = life * (still ? .16 : .56); this.drift.gain.setTargetAtTime(rnd(1 - k, 1 + k * .28), now, 5); this.nextDrift = now + rnd(9, 20) * (1.4 - life * .8); }
     if (RECORDED[this.id]) while (this.next < ahead) this.passage();
     if (this.id === 'brown' || this.id === 'pink') { if (!this.loop) { const s = this.track(ctx.createBufferSource()); s.buffer = this.buf; s.loop = true; s.connect(this.drift); s.start(now, rnd(0, 8)); this.loop = s; } }
-    if (this.id === 'bowls') while (this.next < ahead) { this.strike(this.next); this.next += rnd(9, 23); }
-    if (this.id === 'pads') while (this.next < ahead) this.chord();
+    if (this.id === 'bowls') while (this.next < ahead) { this.strike(this.next); this.next += rnd(9, 23) * (1.6 - life * 1.2); }
+    if (this.id === 'thunder') while (this.next < ahead) this.roll();
     if (this.id === 'garden') {
-      while (this.nextDrip < ahead) { this.drip(this.nextDrip); this.nextDrip += Math.random() < .25 ? rnd(.18, .5) : rnd(1.2, 6); }
-      while (this.nextWood < ahead) { this.bamboo(this.nextWood); this.nextWood += rnd(26, 58); }
+      while (this.nextDrip < near) { this.drip(this.nextDrip); this.nextDrip += (Math.random() < .25 ? rnd(.18, .5) : rnd(1.2, 6)) * (1.6 - life * 1.2); }
+      while (this.nextWood < ahead) { this.bamboo(this.nextWood); this.nextWood += rnd(26, 58) * (1.5 - life); }
     }
   }
+  /** Back on screen: drop what was queued for a locked phone, so fresh chapters are used again. */
+  wake() { const cut = ctx.currentTime + 34, late = this.plan.filter((p) => p[0] > cut); if (!late.length) return; this.next = Math.min(...late.map((p) => p[0])); late.forEach(([, n]) => { try { n.stop(); n.disconnect(); } catch {} this.nodes.delete(n); }); this.plan = this.plan.filter((p) => p[0] <= cut); if (this.nextWood > cut) this.nextWood = this.next + rnd(8, 30); }
   passage() {
-    const [len, xf, vary] = RECORDED[this.id], d = this.buf.duration, seg = Math.min(len, d - 1), t = this.next;
-    let off; for (let i = 0; i < 8; i++) { off = rnd(0, Math.max(0, d - seg * (1 + vary) - .1)); if (Math.abs(off - (this.lastOff ?? -99)) > (d - seg) * .3) break; } this.lastOff = off;
-    const s = this.track(ctx.createBufferSource()), a = ctx.createGain(); s.buffer = this.buf; s.playbackRate.value = rnd(1 - vary, 1 + vary);
+    const [, xf, vary] = RECORDED[this.id], i = this.hold.length > 1 ? (this.pi = ((this.pi ?? 1) + 1) % 2) : 0, buf = this.hold[i], t = this.next, rate = rnd(1 - vary, 1 + vary), d = buf.duration / rate, seg = Math.min(d - .15, Math.max(xf * 2.4, d * rnd(.74, .97))), off = rnd(0, Math.max(0, d - seg - .1)) * rate;
+    const s = this.track(ctx.createBufferSource()), a = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate;
     a.gain.setValueAtTime(0, t); a.gain.setValueCurveAtTime(UP, t, xf); a.gain.setValueCurveAtTime(DOWN, t + seg - xf, xf - .01);
-    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf;
+    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf; this.plan = this.plan.filter((p) => p[0] > ctx.currentTime - 60); this.plan.push([t, s]); if (!document.hidden) this.rotate();
   }
+  roll() { const s = this.track(ctx.createBufferSource()), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), t = this.next, r = rnd(.82, 1.04); s.buffer = this.hold[Math.floor(Math.random() * this.hold.length)]; s.playbackRate.value = r; a.gain.value = rnd(.45, 1); if (p.pan) p.pan.value = rnd(-.45, .45); s.connect(a); a.connect(p); p.connect(this.drift); s.start(t); this.plan.push([t, s]); this.next = t + s.buffer.duration / r + rnd(6, 46) * (1.7 - this.form.life * 1.4); if (!document.hidden) this.chapter().then((b) => { if (!this.dead) { this.hold.push(b); if (this.hold.length > 2) this.hold.shift(); } }).catch(() => {}); }
   strike(t) {
-    const hi = Math.random() < .5, s = this.track(ctx.createBufferSource()), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    s.buffer = hi ? this.high : this.low; s.playbackRate.value = hi ? [.75, .667, 1][Math.floor(rnd(0, 3))] : [1, 1.125, 1.5][Math.floor(rnd(0, 3))];
-    a.gain.value = rnd(.3, .75) * (hi ? .6 : 1); if (p.pan) p.pan.value = rnd(-.5, .5);
+    let k; do k = Math.floor(rnd(0, 4)); while (k === this.lastBowl); this.lastBowl = k; const [buf, rates, v] = this.bowls[k], s = this.track(ctx.createBufferSource()), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    s.buffer = buf; s.playbackRate.value = rates[Math.floor(rnd(0, rates.length))]; this.plan.push([t, s]);
+    a.gain.value = rnd(.3, .75) * v; if (p.pan) p.pan.value = rnd(-.5, .5);
     s.connect(a); a.connect(p); p.connect(this.drift); const sd = ctx.createGain(); sd.gain.value = .35; p.connect(sd); sd.connect(this.send); s.start(t);
   }
   drip(t) {
@@ -153,31 +172,19 @@ class Layer {
     o.connect(a); a.connect(p); p.connect(this.drift); const s = ctx.createGain(); s.gain.value = 1.8; p.connect(s); s.connect(this.send); o.start(t); o.stop(t + dur + .02);
   }
   bamboo(t) { knock(t, .3, this.drift, this.send, (n) => this.track(n)); }
-  chord() {
-    const C = [[146.8, 220, 293.7, 370, 440, 659.3], [123.5, 185, 293.7, 370, 554.4, 440], [98, 196, 293.7, 370, 493.9, 587.3], [110, 220, 329.6, 392, 554.4, 659.3], [164.8, 246.9, 293.7, 392, 493.9, 740]];
-    this.ci = this.ci === undefined ? 0 : (this.ci + 1 + Math.floor(Math.random() * (C.length - 1))) % C.length; const t = this.next, len = rnd(20, 27), lite = S.settings.battery;
-    C[this.ci].forEach((f, i) => {
-      if (lite && i % 2) return;
-      const lp = ctx.createBiquadFilter(), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), at = rnd(5, 9), st = t + rnd(0, 2.5), pk = [.1, .09, .075, .055, .042, .024][i] * rnd(.7, 1.1);
-      lp.type = 'lowpass'; lp.Q.value = .4; lp.frequency.setValueAtTime(320 + f, st); lp.frequency.linearRampToValueAtTime(500 + f * 2.2, st + len * .5); lp.frequency.linearRampToValueAtTime(320 + f, st + len);
-      a.gain.setValueAtTime(0, st); a.gain.linearRampToValueAtTime(pk, st + at); a.gain.setValueAtTime(pk, st + len - 9); a.gain.linearRampToValueAtTime(0, st + len); if (p.pan) p.pan.value = (i % 2 ? 1 : -1) * rnd(.1, .6);
-      for (const det of [-4.5, 5]) { const o = this.track(ctx.createOscillator()); o.type = 'triangle'; o.frequency.value = f; o.detune.value = det + rnd(-1.5, 1.5); o.connect(lp); o.start(st); o.stop(st + len + .1); }
-      lp.connect(a); a.connect(p); p.connect(this.drift); const s = ctx.createGain(); s.gain.value = .9; p.connect(s); s.connect(this.send);
-    });
-    this.next = t + len - 8;
-  }
   stop(fade = 2) { this.dead = true; clearInterval(this.timer); this.setLevel(0, fade); setTimeout(() => this.kill(), fade * 1000 + 700); }
-  kill() { this.dead = true; clearInterval(this.timer); this.nodes.forEach((n) => { try { n.stop(); } catch {} }); try { this.out.disconnect(); this.send.disconnect(); } catch {} if (RECORDED[this.id] && !layers.has(this.id)) buffers.delete(`ambient/${this.id}.mp3`); }
+  kill() { this.dead = true; clearInterval(this.timer); this.nodes.forEach((n) => { try { n.stop(); } catch {} }); this.hold = []; this.plan = []; try { this.out.disconnect(); this.send.disconnect(); } catch {} }
 }
 const noiseCache = {};
 function noise(kind) {
   if (noiseCache[kind]) return noiseCache[kind];
-  const r = ctx.sampleRate, n = Math.floor(r * 11), x = Math.floor(r * 1.5), b = ctx.createBuffer(2, n, r);
+  const r = 32000, n = Math.floor(r * 17), x = Math.floor(r * 1.5), b = ctx.createBuffer(2, n, r);
   for (let c = 0; c < 2; c++) {
     const raw = new Float32Array(n + x); let a = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
     for (let i = 0; i < raw.length; i++) {
       const w = Math.random() * 2 - 1;
-      if (kind === 'brown') { a = (a + .02 * w) / 1.02; raw[i] = a * 2.6; }
+      if (kind === 'brown') { a = (a + .02 * w) / 1.02; b0 = .97 * b0 + .03 * w; raw[i] = a * 2.5 + b0 * .16; } // the second term keeps it audible on a phone speaker
+     
       else { b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852; b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898; raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .09; b6 = w * .115926; }
     }
     const d = b.getChannelData(c); // the tail is folded into the head, so the loop point is continuous
@@ -188,9 +195,16 @@ function noise(kind) {
 function knock(t, v, out, send, track = (n) => n) {
   for (const [f, d, a] of [[415, .11, 1], [1040, .055, .5], [2150, .02, .25]]) { const o = track(ctx.createOscillator()), e = ctx.createGain(); o.frequency.setValueAtTime(f * 1.06, t); o.frequency.exponentialRampToValueAtTime(f, t + .02); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v * a, t + .002); e.gain.exponentialRampToValueAtTime(.0001, t + d * 2.2); o.connect(e); e.connect(out); if (send) e.connect(send); o.start(t); o.stop(t + d * 2.3); }
 }
+/** Many layers together would hit the limiter, so the whole ambience steps back as it fills up. */
+function headroom() { if (!g) return; let p = 0; layers.forEach((l) => { p += (l.gainFor(l.level) * (l.id === 'pink' || l.id === 'brown' ? 2 : 1)) ** 2; }); g.amb.gain.setTargetAtTime(p > 1.6 ? Math.pow(1.6 / p, .42) : 1, ctx.currentTime, .5); }
+export const setShape = (id) => { layers.get(id)?.shape(); headroom(); };
+/** The fade is written on the audio clock, so it still happens when the page itself has been put to sleep. */
+let sleepAt = 0;
+export function sleepIn(sec) { if (!g) return; const p = g.sleep.gain, now = ctx.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(1, now + .5); sleepAt = 0; if (sec) { sleepAt = now + sec; const f = Math.min(45, sec / 3); p.setValueAtTime(1, sleepAt - f); p.linearRampToValueAtTime(.0001, sleepAt); } }
+document.addEventListener('visibilitychange', () => { if (!ctx) return; layers.forEach((l) => { if (!document.hidden) l.wake(); l.pump(); }); });
 export function setLevel(id, v, fade = .25) {
   if (!unlock()) return; const l = layers.get(id);
-  if (v <= .005) { if (l) { layers.delete(id); l.stop(Math.max(fade, 1.2)); } } else if (l) l.setLevel(v, fade); else layers.set(id, new Layer(id, v));
+  if (v <= .005) { if (l) { layers.delete(id); l.stop(Math.max(fade, 1.2)); } } else if (l) l.setLevel(v, fade); else layers.set(id, new Layer(id, v)); headroom();
   refresh();
 }
 export function setMix(mix, fade = 2) { for (const id of [...layers.keys()]) if (!(mix[id] > .005)) setLevel(id, 0, fade); for (const id in mix) if (mix[id] > .005) setLevel(id, mix[id], fade); }
@@ -228,17 +242,17 @@ export function breathCue(style, phase, dur, delay = 0) {
 // ---- voice -----------------------------------------------------------------
 let current = null, duckT = 0;
 const duck = (on) => { if (!g) return; const p = g.duck.gain, now = ctx.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(on ? .42 : 1, now, on ? .16 : .6); };
-export const spokenLength = (t) => voiceIndex[hash(t)] || Math.max(1.2, t.length * .075);
-export const preload = (texts) => { if (ctx && S.settings.voiceSrc === 'studio') for (const t of texts) { const h = hash(t); if (voiceIndex[h]) load(`voice/${h}.mp3`).catch(() => {}); } };
+export const spokenLength = (t) => voiceLen(hash(t)) || Math.max(1.2, t.length * .075);
+export const preload = (texts) => { const d = vdir(); if (ctx && d) for (const t of texts) { const h = hash(t); if (index[d][h]) load(`${d}/${h}.mp3`).catch(() => {}); } };
 export async function say(text, { force = false } = {}) {
   if (!force && !S.settings.voice) return; if (!ctx) return; hush(true);
   const token = (current = { text }), h = hash(text);
-  if (S.settings.voiceSrc === 'studio' && voiceIndex[h]) {
+  for (const d of new Set([vdir(), vdir() && 'voice'])) if (d && index[d][h]) {
     try {
-      const b = await load(`voice/${h}.mp3`); if (current !== token || (!force && !S.settings.voice)) return;
+      const b = await load(`${d}/${h}.mp3`); if (current !== token || (!force && !S.settings.voice)) return;
       const s = ctx.createBufferSource(), a = ctx.createGain(); s.buffer = b; a.gain.value = Math.pow(S.settings.voiceVol, 1.4) * 1.9; s.connect(a); a.connect(g.voice); const sd = ctx.createGain(); sd.gain.value = .05; a.connect(sd); sd.connect(g.send);
       token.src = s; token.gain = a; duck(true); clearTimeout(duckT); s.onended = () => { if (current === token) { current = null; duck(false); } }; s.start(); return;
-    } catch { /* not cached and offline: fall through to the device voice */ }
+    } catch { /* not cached and offline: fall through to the first voice, then the device voice */ }
   }
   if (!('speechSynthesis' in window) || current !== token) return;
   const u = new SpeechSynthesisUtterance(text); const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en')); u.voice = vs.find((v) => /(Ava|Samantha|Serena|Zoe|Allison|Susan)/.test(v.name) && /premium|enhanced/i.test(v.name + v.voiceURI)) || vs.find((v) => /Samantha|Serena|Karen/.test(v.name)) || vs[0] || null;
