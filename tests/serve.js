@@ -1,0 +1,5 @@
+// Minimal static server: node tests/serve.js [port]
+const http = require('http'), fs = require('fs'), path = require('path'); const root = path.join(__dirname, '..');
+const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const serve = (port) => new Promise((ok) => { const s = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), f = path.join(root, u.endsWith('/') ? u + 'index.html' : u); if (!f.startsWith(root)) { r.writeHead(403); return r.end(); } fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': T[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(e ? '' : b); }); }).listen(port, () => ok(s)); });
+module.exports = serve; if (require.main === module) serve(+process.argv[2] || 8080).then(() => console.log('http://localhost:' + (process.argv[2] || 8080)));

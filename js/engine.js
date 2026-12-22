@@ -1,0 +1,125 @@
+// Session engine. A session (list of stages) is compiled to a flat list of timed steps.
+// Position is always derived from the wall clock, never counted, so throttled timers or a sleeping screen cannot make it drift.
+import { EX } from './data/exercises.js';
+import { MEDITATIONS, PATTERNS, PHRASES as P, customPhases } from './data/sessions.js';
+
+const SWITCH = 5, LINK = 9;
+export const STAGE_NAMES = { stretch: 'Stretch', breath: 'Breathe', sit: 'Meditate', rest: 'Rest' };
+
+/** Scale (and if necessary trim or repeat) a routine so it fills exactly `total` seconds, gaps included. */
+export function fitRoutine(items, total, trans, lead = 0) {
+  const cost = (l) => l.reduce((a, i, n) => a + (n ? trans : 0) + (EX[i.ex].sides === 2 ? SWITCH : 0), 0) + lead, holds = (l) => l.reduce((a, i) => a + i.sec * EX[i.ex].sides, 0);
+  let list = items.map((i) => ({ ...i })); const room = () => total - cost(list);
+  while (list.length > 1 && holds(list) * .68 > room()) list.splice(list.length > 2 ? 1 + ((list.length * 3) >> 2) % (list.length - 2) : 1, 1); // keep the opening and the ending
+  const base = list.map((i) => ({ ...i })); let k = 0;
+  while (holds(list) * 1.7 < room() && list.length < 60) list.push({ ...base[k++ % base.length] });
+  const f = Math.max(.3, room() / holds(list)); list.forEach((i) => { i.sec = Math.max(10, Math.round(i.sec * f)); });
+  let diff = total - cost(list) - holds(list); // settle the rounding on the last moves
+  for (let n = list.length - 1, guard = 0; diff !== 0 && guard < 400; n = (n - 1 + list.length) % list.length, guard++) { const s = EX[list[n].ex].sides, d = Math.sign(diff); if (Math.abs(diff) < s) { if (list.every((x) => EX[x.ex].sides === 2)) break; continue; } if (list[n].sec + d < 10) continue; list[n].sec += d; diff -= d * s; }
+  return list;
+}
+export const routineSeconds = (items, trans = 7) => items.reduce((a, i, n) => a + i.sec * EX[i.ex].sides + (EX[i.ex].sides === 2 ? SWITCH : 0) + (n ? trans : 0), 0);
+
+export function sitEvents(kind, total, len, { voice = true } = {}) {
+  const M = MEDITATIONS[kind] || MEDITATIONS.silent, ev = []; if (!voice || !M.open.length) return ev;
+  const lvl = total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, pick = (l) => l.filter((x) => x[0] <= lvl);
+  let t = 3; for (const [, s] of pick(M.open)) { ev.push({ at: t, say: s }); t += len(s) + 5; }
+  const close = pick(M.close); let e = total - 6; const tail = []; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= 6; }
+  const a = t + 2, b = tail.length ? tail[0].at - 10 : total - 6; let free = a;
+  for (const [, f, s] of pick(M.mid)) { const at = Math.max(free, a + (b - a) * f), l = len(s); if (at + l > b) break; ev.push({ at, say: s }); free = at + l + 9; }
+  return tail[0]?.at > free - 8 || !tail.length ? ev.concat(tail) : ev.concat(tail.slice(-1).filter((x) => x.at > free - 8));
+}
+
+/** o: {prep, trans, voice, len(text) → seconds} */
+export function compile(session, o = {}) {
+  const { prep = 8, trans = 7, len = (t) => t.length * .075 } = o, steps = []; const push = (s) => steps.push({ events: [], ...s });
+  const seq = (ev, t, list) => { for (const s of list) { ev.push({ at: t, say: s }); t += len(s) + .45; } return t; };
+  session.stages.forEach((st, si) => {
+    const first = si === 0, type = st.t;
+    const lead = first ? Math.max(prep, st.lead || 0) : LINK, toLine = { stretch: P.toStretch, breath: P.toBreath, sit: P.toSit, rest: P.toRest }[type];
+    const start = { type: 'lead', stage: si, dur: lead, first, kind: type, events: [] };
+    let t = .5; if (!first) t = seq(start.events, .8, [toLine]);
+    if (type === 'stretch') {
+      const items = st.items.filter((i) => EX[i.ex]);
+      if (lead > 0) { start.ex = items[0]?.ex; push(start); }
+      items.forEach((it, i) => {
+        const e = EX[it.ex], two = e.sides === 2;
+        let gap = i === 0 ? steps[steps.length - 1] : null; const gapT = i === 0 ? lead : trans;
+        if (i > 0 && trans > 0) { gap = { type: 'gap', stage: si, dur: trans, ex: it.ex, item: i, events: [] }; steps.push(gap); }
+        const lines = [e.name + '.', ...(two ? [P.right] : []), e.say], own = []; let u = gapT > 0 ? (i === 0 ? t : 1.2) : .3;
+        const spoken = []; for (const s of lines) { spoken.push({ at: u, say: s }); u += len(s) + .4; }
+        for (const v of spoken) (v.at < gapT && gap ? gap.events : own).push(v.at < gapT && gap ? v : { at: v.at - gapT, say: v.say });
+        for (let side = 0; side < e.sides; side++) {
+          const ev = side === 0 ? own : []; const after = side === 0 ? Math.max(0, u - gapT) : 0;
+          if (side === 1) push({ type: 'switch', stage: si, dur: SWITCH, ex: it.ex, side: 1, item: i, events: [{ at: .4, say: P.switch }] });
+          ev.push({ at: 0, bell: 'tick' });
+          if (it.sec >= 18) { const line = side === 0 ? e.breath : (i % 2 ? P.softly : P.less), at = Math.max(it.sec * .5, after + 3); if (at + len(line) < it.sec - 2.5) ev.push({ at, say: line }); }
+          if (!e.flow && it.sec >= 15) ev.push({ at: it.sec - len(P.release) - .3, say: P.release });
+          push({ type: 'move', stage: si, dur: it.sec, ex: it.ex, side, item: i, count: items.length, flow: !!e.flow, events: ev.sort((x, y) => x.at - y.at) });
+        }
+      });
+    } else if (type === 'breath') {
+      const ph = st.phases || (st.pattern === 'custom' ? customPhases(st.custom) : PATTERNS[st.pattern].ph), cyc = ph.reduce((a, p) => a + p[1], 0);
+      if (lead > 0) { if (t + len(P.follow) < lead + 1) seq(start.events, t, [P.follow]); push(start); }
+      push({ type: 'breath', stage: si, dur: Math.max(cyc, Math.round(st.sec / cyc) * cyc), asked: st.sec, phases: ph, cycle: cyc, pattern: st.pattern });
+    } else {
+      if (lead > 0) push(start);
+      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
+      if (st.bell) for (let b = st.bell * 60; b < st.sec - 5; b += st.bell * 60) bells.push({ at: b, bell: 'interval' });
+      push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells });
+    }
+  });
+  let t = 0; steps.forEach((s, i) => { s.i = i; s.t0 = t; t += s.dur; });
+  return { ...session, steps, total: t };
+}
+
+/** Where a breath is at `t` seconds: phase, time left in it, fullness 0..1, cycle count. */
+export function breathAt(phases, cycle, t) {
+  const n = Math.floor(t / cycle + 1e-6); let u = Math.max(0, t - n * cycle), from = phases[phases.length - 1][2];
+  for (let i = 0; i < phases.length; i++) { const [k, d, to] = phases[i]; if (u < d || i === phases.length - 1) { const x = Math.min(1, u / d), e = .5 - .5 * Math.cos(Math.PI * x); return { i, kind: k, left: d - u, dur: d, x, v: from + (to - from) * e, cycle: n, key: n * phases.length + i }; } u -= d; from = to; }
+}
+
+export class Engine {
+  /** hooks: step(step, why), event(ev, step, late), sync(), done(credit), away(seconds) ; clock: () => ms */
+  constructor(plan, hooks, clock = () => Date.now()) { this.plan = plan; this.h = hooks; this.clock = clock; this.state = 'idle'; this.idx = -1; this.credit = { stretch: 0, breath: 0, sit: 0, rest: 0 }; }
+  get total() { return this.plan.total; }
+  get step() { return this.plan.steps[this.idx]; }
+  pos() { return this.state === 'running' ? Math.min(this.total, (this.clock() - this.base) / 1000) : this.held || 0; }
+  start(at = 0) { this.state = 'running'; this.base = this.clock() - at * 1000; this.last = at; this.idx = -1; this.fired = 0; this.tickAt = this.clock(); this.enter(at, 'start'); }
+  find(p) { const s = this.plan.steps; let i = s.length - 1; while (i > 0 && s[i].t0 > p + 1e-6) i--; return i; }
+  enter(p, why) {
+    this.idx = this.find(p); const s = this.step, u = p - s.t0; this.fired = s.events.findIndex((e) => e.at >= u - (why === 'natural' || why === 'start' ? 1 : .05)); if (this.fired < 0) this.fired = s.events.length;
+    this.h.step?.(s, why); this.h.sync?.();
+  }
+  tick() {
+    if (this.state !== 'running') return; const now = this.clock(), gap = (now - this.tickAt) / 1000; this.tickAt = now;
+    if (gap < -1) { this.base = now - this.last * 1000; this.h.sync?.(); return; } // the device clock was set back: carry on from the last position
+    // The page was frozen (locked screen, app switched). Sitting time still counts; a stretch or breath cannot be followed, so wait there.
+    if (gap > 6 && this.step && !['sit', 'rest'].includes(this.step.type)) { this.held = this.last; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
+    let p = this.pos();
+    while (true) {
+      const s = this.step, end = s.t0 + s.dur, q = Math.min(p, end), key = this.plan.stages[s.stage].t;
+      if (q > this.last) { this.credit[key] += q - this.last; this.last = q; }
+      while (this.fired < s.events.length && s.events[this.fired].at <= q - s.t0) { const ev = s.events[this.fired++]; if (q - s.t0 - ev.at < 2) this.h.event?.(ev, s); }
+      if (p < end - 1e-6) break;
+      if (this.idx === this.plan.steps.length - 1) { this.finish(); return; }
+      this.enter(end, 'natural');
+      if (gap > 6 && !['sit', 'rest'].includes(this.step.type)) { this.held = end; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
+    }
+  }
+  finish() { this.held = this.total; this.state = 'done'; this.h.sync?.(); this.h.done?.(this.credit); }
+  pause() { if (this.state !== 'running') return; this.tick(); if (this.state !== 'running') return; this.held = this.pos(); this.state = 'paused'; this.h.sync?.(); }
+  resume() { if (this.state !== 'paused') return; this.base = this.clock() - this.held * 1000; this.last = this.held; this.tickAt = this.clock(); this.state = 'running'; this.h.sync?.(); }
+  seek(p, why = 'seek') { p = Math.max(0, Math.min(this.total - .01, p)); this.last = p; if (this.state === 'running') { this.base = this.clock() - p * 1000; this.tickAt = this.clock(); } else this.held = p; this.enter(p, why); }
+  next() { // skip to the next thing to do; from the preparation, begin right away
+    const s = this.plan.steps; if (this.idx >= s.length - 1) { this.finish(); return; } this.seek(s[this.idx + 1].t0, 'skip');
+  }
+  prev() { // restart this move, or go to the one before if it has only just begun
+    const s = this.plan.steps, live = (x) => !['gap', 'switch', 'lead'].includes(x.type); let i = this.idx; if (this.pos() - this.step.t0 < 3 || !live(this.step)) { i--; while (i > 0 && !live(s[i])) i--; } this.seek(s[Math.max(0, i)].t0, 'skip');
+  }
+  /** Stay in the current step longer; everything after it moves along. */
+  extend(sec) { const s = this.step; if (!s || !['running', 'paused'].includes(this.state)) return; const u = this.pos() - s.t0; s.dur += sec; for (const e of s.events) if (e.at > u && e.at > s.dur - sec - 6) e.at += sec; for (const x of this.plan.steps) if (x.i > s.i) x.t0 += sec; this.plan.total += sec; this.h.sync?.(); }
+  stop() { this.tick(); this.held = this.pos(); this.state = 'stopped'; this.h.sync?.(); return this.credit; }
+}
+/** Every line a plan will speak, in order. */
+export const planLines = (plan) => plan.steps.flatMap((s) => s.events.filter((e) => e.say).map((e) => e.say));

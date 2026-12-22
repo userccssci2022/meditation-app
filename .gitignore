@@ -1,1 +1,4 @@
 screenshot*.png
+*.log
+node_modules/
+context.jsonl
