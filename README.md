@@ -27,7 +27,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 2. Share → **Add to Home Screen** → Add.
 3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 24 MB; the second voice adds about 7 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
 
-The Home Screen app and the Safari tab may keep separate data. Use Settings → backup to move it, and make a backup now and then, because clearing website data removes your history.
+The Home Screen app and the Safari tab may keep separate data. Use Settings → Your data to move it, and make a backup now and then, because clearing website data removes your history.
 
 ## What iPhone limits
 
@@ -69,6 +69,7 @@ node tests/e2e.js [part,part]        # drives every screen, timer and saved item
 node tests/audio.js <outdir>         # records and measures what the sound engine really plays
 node tests/engine-audio.js            # all layers at full, a locked phone, the sleep timer, both voices
 node tests/offline.js                # runs with the server gone, then takes an update
+node tests/cover.js                  # every button on Today, at four sizes and three text sizes
 node tests/shots.js <outdir> dark 375 667
 ```
 

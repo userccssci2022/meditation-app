@@ -82,7 +82,7 @@ export const today = {
   },
   on: {
     backup: async () => { await backup(); redraw(true); }, activity: () => go('/activity'), settings: () => go('/settings'), begin: () => { const f = offer; mood = {}; playFlow(f); }, build: (id) => go('/build/' + id), ref: (i) => resolveRef(i).run(), drop: () => { forget(); redraw(); }, resume: () => { const u = unfinished(); if (u) play(u.session, { at: u.pos, credit: u.credit }); },
-    need: (k) => { pick = null; mood = { need: k, at: Date.now() }; buzz(); redraw(true); }, time: (t) => { mood.min = +t; buzz(); redraw(true); }, unmood: () => { mood = {}; redraw(true); }, other: () => { aside = offer.id; redraw(true); }, prog: () => go('/programme' + (S.prog.at[S.prog.active] ? '/' + S.prog.active : '')),
+    need: (k) => { pick = null; mood = { need: k, at: Date.now() }; buzz(); redraw(); refocus('.ask button'); }, time: (t) => { mood.min = +t; buzz(); redraw(); refocus('.lead1 .btn'); }, unmood: () => { mood = {}; redraw(); refocus('.ask button'); }, other: () => { aside = offer.id; redraw(true); }, prog: () => go('/programme' + (S.prog.at[S.prog.active] ? '/' + S.prog.active : '')),
     quick: (i) => i === 'b:gentle' ? playBreath('gentle', 3) : i === 's:body' ? playSit({ ...S.sit, kind: 'body', min: 10 }) : resolveRef(i).run(),
     choose: () => sheet({ label: 'Combined sessions', tall: true, mount: drawFigs, render: () => `<h2>Combined sessions</h2><p class="lead">Stretching, breathing and sitting in one unbroken run.</p>${allFlows().map((f) => line({ name: f.name, sub: flowSub(f), scene: f.scene || 'evening' }, 'pick:' + f.id, heart('f:' + f.id))).join('')}<button class="btn ghost" data-a="new">${icon('plus', 20)} Build a new one</button>`, on: { pick: (id, s) => { pick = id; mood = {}; s.close(); redraw(); $('.view')?.scrollTo({ top: 0, behavior: 'smooth' }); }, new: (_, s) => { s.close(); go('/build/new'); }, fav: (id, s, b) => { favAct(id, b); redraw(); } } })
   }, mount: drawFigs
@@ -104,6 +104,7 @@ export const programmeView = {
   }
 };
 const dayRun = (id, n) => { const p = programme(id), f = dayFlow(p, n); sheet({ label: f.name, render: () => `<p class="over">${f.over}</p><h2>${f.name}</h2><p class="lead">${f.line}</p>${parts(f)}<button class="btn" data-a="go">Begin<em>${flowMin(f)} min</em></button>`, on: { go: (_, s) => { s.close(); playFlow(f); } } }); };
+const refocus = (q) => $('.view:not(.bye) ' + q)?.focus({ preventScroll: true }); // the button that was pressed is gone, so a screen reader goes on from the next one
 let redraw = () => {}; export const setRedraw = (f) => { redraw = f; };
 
 // ================================================================ STRETCH
