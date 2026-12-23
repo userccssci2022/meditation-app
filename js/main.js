@@ -5,15 +5,15 @@ import * as V from './views.js';
 
 const TABS = [['today', 'Today'], ['stretch', 'Stretch'], ['breathe', 'Breathe'], ['sit', 'Meditate'], ['sound', 'Sound']];
 const IC = { today: 'today', stretch: 'move', breathe: 'breathe', sit: 'sit', sound: 'sound' };
-const ROUTES = { today: [V.today, 'today'], stretch: [V.stretch, 'stretch'], routine: [V.routineView, 'stretch'], edit: [V.routineEditor, 'stretch'], breathe: [V.breathe, 'breathe'], sit: [V.sit, 'sit'], sound: [V.sound, 'sound'], build: [V.builder, 'today'], activity: [V.activity, 'today'], settings: [V.settings, 'today'] };
-let cur = null; const scrolls = {}, DEPTH = { routine: 1, activity: 1, settings: 1, build: 1, edit: 2 }, trail = [];
+const ROUTES = { today: [V.today, 'today'], stretch: [V.stretch, 'stretch'], routine: [V.routineView, 'stretch'], edit: [V.routineEditor, 'stretch'], breathe: [V.breathe, 'breathe'], sit: [V.sit, 'sit'], sound: [V.sound, 'sound'], build: [V.builder, 'today'], activity: [V.activity, 'today'], settings: [V.settings, 'today'], programme: [V.programmeView, 'today'] };
+let cur = null; const scrolls = {}, DEPTH = { routine: 1, activity: 1, settings: 1, programme: 1, build: 1, edit: 2 }, trail = [];
 
 function show() {
   const [, name = 'today', arg = ''] = (location.hash || '#/today').slice(1).split('/'), [view, tab] = ROUTES[name] || ROUTES.today, key = name + arg;
-  const here = location.hash || '#/today', dir = cur ? Math.sign((DEPTH[name] || 0) - (DEPTH[cur.name] || 0)) : 0; if (trail.at(-2) === here) trail.pop(); else if (trail.at(-1) !== here) trail.push(here); document.body.dataset.dir = dir > 0 ? 'in' : dir < 0 ? 'out' : '';
+  const here = location.hash || '#/today', depth = (DEPTH[name] || 0) + (['settings', 'programme'].includes(name) && arg ? 1 : 0), dir = cur ? Math.sign(depth - cur.depth) : 0; if (trail.at(-2) === here) trail.pop(); else if (trail.at(-1) !== here) trail.push(here); document.body.dataset.dir = dir > 0 ? 'in' : dir < 0 ? 'out' : '';
   if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), dir ? 400 : 260); }
   $$('.sheet').forEach((s) => $('.x', s).click());
-  const el = document.createElement('div'); el.className = 'view v-' + name; document.body.dataset.full = ['sit', 'breathe'].includes(name) ? '1' : ''; $('#main').append(el); cur = { el, view, arg, key, name };
+  const el = document.createElement('div'); el.className = 'view v-' + name; document.body.dataset.full = ['sit', 'breathe'].includes(name) ? '1' : ''; $('#main').append(el); cur = { el, view, arg, key, name, depth };
   view.enter?.(arg); wire(el, Object.fromEntries(Object.entries(view.on).map(([k, f]) => [k, (a, b, e) => f(a, b, e, arg)]))); draw(); if (['today', 'stretch', 'sound'].includes(name)) el.scrollTop = scrolls[key] || 0;
   $$('#tabs button').forEach((b) => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); document.title = name === 'today' ? 'STILL' : `${name[0].toUpperCase() + name.slice(1)} · STILL`;
 }

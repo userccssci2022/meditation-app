@@ -16,6 +16,8 @@ All from Freesound, released under [Creative Commons 0](https://creativecommons.
 | `fire-4` to `-6` | 588401 | FunWithSound |
 | `wind-1` to `-5` | 579250 | Danjocross |
 | `garden-1`, `-2` | 107226 | keithpeter |
+| `garden-3` to `-7` | 102189 | RytmenPinnen |
+| `garden-8` | 611000 | TheWandermiles |
 | `night-1` to `-3` | 440574 | ES335-001 |
 | `night-4` to `-6` | 425425 | AnthonyRamirez |
 | `thunder-1` to `-4` | 574696 | jgrzinich |

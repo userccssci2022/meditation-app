@@ -6,9 +6,12 @@ import { Figure } from './figure.js';
 import { guide, WORDS } from './guide.js';
 import { EX } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS } from './data/sessions.js';
+import { SCRIPTS, plain } from './data/scripts.js';
 import { compile, Engine, breathAt, planLines, STAGE_NAMES } from './engine.js';
 import * as A from './audio.js';
-import { S, save, set, uid, week, isFav, toggleFav } from './store.js';
+import { S, save, set, uid, week, isFav, toggleFav, dayKey } from './store.js';
+import { areasOf } from './suggest.js';
+import { programme } from './data/programmes.js';
 import { mixerSheet, weekGrass } from './views.js';
 
 let P = null; // the live player
@@ -18,13 +21,18 @@ const LIVE = 'still.live';
 export const unfinished = () => { try { const l = JSON.parse(localStorage.getItem(LIVE)); return l && Date.now() - l.at < 3 * 3600e3 && l.pos > 15 && l.pos < l.total - 15 ? l : null; } catch { return null; } };
 export const forget = () => localStorage.removeItem(LIVE);
 
+const spoken = (s) => { const k = s.t === 'rest' ? 'rest' : s.t === 'sit' ? s.kind : ''; return SCRIPTS[k]?.length ? k : ''; };
+const nextTurn = (k) => { const n = (S.turns[k] ?? -1) + 1; S.turns[k] = n % SCRIPTS[k].length; return S.turns[k]; };
 export async function play(session, { at = 0, credit = null } = {}) {
   if (P) return; A.unlock(); A.sessionAudio(true); A.loadBells();
   const lock = { starting: true }; P = lock; await Promise.race([A.voiceReady, new Promise((r) => setTimeout(r, 1500))]);
+  // Each guided sitting takes the next script of its kind. The turn is kept with the session, so picking up an unfinished one goes on with the same words.
+  if (S.settings.voice && session.stages.some((s) => spoken(s) && s.turn === undefined)) { session = { ...session, stages: session.stages.map((s) => spoken(s) && s.turn === undefined ? { ...s, turn: nextTurn(spoken(s)) } : s) }; save(); }
   const plan = compile(session, { prep: session.prep ?? S.settings.prep, trans: session.trans ?? S.settings.trans, len: A.spokenLength });
   P = new Player(session, plan, at, credit);
 }
 
+const put = (e, t) => { t = String(t); if (e.textContent !== t) e.textContent = t; }; // five times a second, but the page only changes when the words do
 class Player {
   constructor(session, plan, at, credit) {
     this.session = session; this.plan = plan; this.lines = planLines(plan); this.bells = []; this.cues = []; this.shown = 0; this.wasPlaying = A.playing(); this.startMix = A.currentMix();
@@ -88,7 +96,7 @@ class Player {
   caption(_, t, hold = 0) { if (this.mode !== 'sit') { if (this.mode === 'move') { this.fade($('.instr', this.box), t); this.instr = -2; } else $('.foot', this.box).textContent = t; return; } const c = $('.caption', this.box); this.fade(c, t); clearTimeout(this.capT); if (hold) this.capT = setTimeout(() => this.fade(c, ''), hold * 1000); }
 
   // ---- timed events
-  event(e, s) { if (e.say) { A.say(e.say); if (this.mode === 'sit') this.caption('', e.say, A.spokenLength(e.say) + 3.5); } if (e.bell === 'tick') A.bell('tick'); }
+  event(e, s) { if (e.say) { A.say(e.say); if (this.mode === 'sit') this.caption('', plain(e.say), A.spokenLength(e.say) + 3.5); } if (e.bell === 'tick') A.bell('tick'); }
   sync() { // (re)build everything scheduled on the audio clock from the wall-clock position
     this.bells.forEach((b) => b?.cancel()); this.bells = []; this.cues.forEach((c) => c?.cancel()); this.cues = []; this.nextCue = -1; this.endBell = null; const e = this.eng; if (!e || e.state !== 'running') return; const s = e.step, u = e.pos() - s.t0;
     for (const b of s.bells || []) if (b.at > u - .3) this.bells.push(A.bell(b.bell === 'start' ? 'bright' : 'interval', b.at - u, 1));
@@ -103,10 +111,10 @@ class Player {
   paint() {
     const e = this.eng, s = e?.step; if (!s) return; const p = e.pos(), u = p - s.t0, left = s.dur - u, b = this.box, run = e.state === 'running', g = $('.go', this.el);
     if (this.wasRun !== run) { this.wasRun = run; g.innerHTML = icon(run ? 'pause' : 'play', 34); g.setAttribute('aria-label', run ? 'Pause' : 'Resume'); this.el.classList.toggle('paused', !run); if (!run) this.fig?.stop(); else if (this.mode === 'move' && this.fig && !this.fig.raf) this.set_move(s); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = run ? 'playing' : 'paused'; }
-    $$('.segs b', this.el).forEach((x, i) => { const l = this.plan.steps.filter((y) => y.stage === i), a = l[0].t0, z = l.at(-1).t0 + l.at(-1).dur; x.style.transform = `scaleX(${Math.max(0, Math.min(1, (p - a) / (z - a))).toFixed(4)})`; });
-    if (this.mode === 'move') { const n = Math.max(1, Math.ceil(left - .02)); $('.num', b).textContent = n > 99 ? clock(n) : n; $('.unit', b).textContent = s.type === 'move' ? '' : 'seconds'; $('.more', b).hidden = s.type !== 'move'; b.style.setProperty('--p', Math.min(1, u / s.dur)); b.classList.toggle('waiting', s.type !== 'move'); if (this.instr !== -2) this.instruct(s, u); }
-    if (this.mode === 'breath') { $('.foot', b).textContent = !run && e.state === 'paused' ? 'Paused' : s.type === 'lead' ? `Starting in ${Math.max(1, Math.ceil(left))}` : `${this.pname}  ·  ${clock(left)} left`; if (s.type === 'breath' && run) this.breathCues(s, u); }
-    if (this.mode === 'sit') { $('.num', b).textContent = s.type === 'lead' ? Math.max(1, Math.ceil(left)) : clock(left); this.moveLight(s, u); }
+    $$('.segs b', this.el).forEach((x, i) => { const l = this.plan.steps.filter((y) => y.stage === i), a = l[0].t0, z = l.at(-1).t0 + l.at(-1).dur; const v = `scaleX(${Math.max(0, Math.min(1, (p - a) / (z - a))).toFixed(3)})`; if (x.dataset.v !== v) x.style.transform = x.dataset.v = v; });
+    if (this.mode === 'move') { const n = Math.max(1, Math.ceil(left - .02)); put($('.num', b), n > 99 ? clock(n) : n); put($('.unit', b), s.type === 'move' ? '' : 'seconds'); $('.more', b).hidden = s.type !== 'move'; b.style.setProperty('--p', Math.min(1, u / s.dur)); b.classList.toggle('waiting', s.type !== 'move'); if (this.instr !== -2) this.instruct(s, u); }
+    if (this.mode === 'breath') { put($('.foot', b), !run && e.state === 'paused' ? 'Paused' : s.type === 'lead' ? `Starting in ${Math.max(1, Math.ceil(left))}` : `${this.pname}  ·  ${clock(left)} left`); if (s.type === 'breath' && run) this.breathCues(s, u); }
+    if (this.mode === 'sit') { put($('.num', b), s.type === 'lead' ? Math.max(1, Math.ceil(left)) : clock(left)); this.moveLight(s, u); }
   }
   moveLight(s, u) { if (this.land) this.land.light = s.type === 'lead' ? 0 : Math.min(1, u / s.dur); } // the sun or moon crosses the sky once per sitting
   breathCues(s, u) {
@@ -115,7 +123,7 @@ class Player {
   }
   sound(c, delay) { this.cues = this.cues.filter((x) => x && x.at > (A.audioState().time - 20)); const k = A.breathCue(S.settings.breathCue, c.kind, c.dur, delay); if (k) this.cues.push(k); if (S.settings.breathVoice && c.dur >= 2.4) { const w = { in: 'Breathe in.', out: 'Breathe out.', hold: 'Hold softly.', rest: 'Rest.' }[c.kind]; if (w) setTimeout(() => { if (this.eng.state === 'running' && this.eng.step.type === 'breath') A.say(w); }, delay * 1000); } }
   frame(now) {
-    const busy = this.mode === 'breath' && this.flower && !document.hidden; if (!busy) { this.raf = 0; clearTimeout(this.rest); this.rest = setTimeout(() => { if (P === this) this.raf = requestAnimationFrame((t) => this.frame(t)); }, 120); return; } this.raf = requestAnimationFrame((t) => this.frame(t)); if (now - (this.lastF || 0) < (S.settings.battery ? 70 : 30)) return; this.lastF = now; const e = this.eng, s = e.step; if (!s) return; const u = e.pos() - s.t0;
+    const busy = this.mode === 'breath' && this.flower && !document.hidden; if (!busy) { this.raf = 0; clearTimeout(this.rest); this.rest = setTimeout(() => { if (P === this) this.raf = requestAnimationFrame((t) => this.frame(t)); }, 300); return; } this.raf = requestAnimationFrame((t) => this.frame(t)); if (now - (this.lastF || 0) < (S.settings.battery ? 70 : 30)) return; this.lastF = now; const e = this.eng, s = e.step; if (!s) return; const u = e.pos() - s.t0;
     if (s.type === 'lead') { this.flower.set(.05 + .04 * Math.sin(now / 900), null, calm()); $('.num', this.box).textContent = ''; return; }
     const c = breathAt(s.phases, s.cycle, u); this.flower.set(c.v, (u % s.cycle) / s.cycle, calm()); const w = WORDS[c.kind], h = $('h1', this.box); if (this.word !== c.key || h.textContent !== w) { this.word = c.key; h.textContent = w; if (!calm()) h.animate?.([{ opacity: 0 }, { opacity: 1 }], 350); } const n = c.dur >= 2 ? Math.max(1, Math.ceil(c.left - .02)) : ''; const el = $('.num', this.box); if (el.textContent !== String(n)) el.textContent = n;
   }
@@ -125,10 +133,13 @@ class Player {
     clearInterval(this.tick); const ok = this.endBell && A.context()?.state === 'running' && this.endBell.at <= A.audioState().time + .6 && this.endBell.at > A.audioState().time - 3; if (!ok && S.settings.chime !== 'none') { this.owed = Date.now() + 60000; if (A.context()?.state === 'running') this.payOwed(); }
     this.log(credit); forget(); setTimeout(() => A.say('Your session is complete. Take your time.'), 3200); this.finish(credit);
   }
-  log(credit) { const sec = Math.round(Object.values(credit).reduce((a, b) => a + b, 0)); if (sec < 45 || this.logged) return sec; this.logged = true; S.hist.push({ id: uid(), t: Date.now(), sec, name: this.session.name, by: Object.fromEntries(Object.entries(credit).filter((x) => x[1] >= 1).map(([k, v]) => [k, Math.round(v)])) }); save(); return sec; }
+  log(credit) { const sec = Math.round(Object.values(credit).reduce((a, b) => a + b, 0)); if (sec < 45 || this.logged) return sec; this.logged = true; S.hist.push({ id: uid(), t: Date.now(), sec, name: this.session.name, by: Object.fromEntries(Object.entries(credit).filter((x) => x[1] >= 1).map(([k, v]) => [k, Math.round(v)])), ...this.about(credit) });
+    const g = this.session.prog, at = g && S.prog.at[g.id]; if (at && at.n === g.day && sec >= this.eng.total * .5) { at.n++; at.done = dayKey(Date.now()); this.progDone = `Day ${g.day + 1} of ${programme(g.id).days.length} done`; } // half of it is enough to move on
+    save(); return sec; }
+  about(credit) { const st = this.plan.stages, o = {}; if (credit.stretch >= 60) { o.areas = areasOf(st.flatMap((s) => s.items || [])); o.routines = st.map((s) => s.routine).filter(Boolean); } if (credit.sit >= 60) o.kinds = [...new Set(st.filter((s) => s.t === 'sit').map((s) => s.kind))]; return o; }
   finish(credit) {
     const sec = Object.values(credit).reduce((a, b) => a + b, 0), used = Object.entries(credit).filter((x) => x[1] >= 20), ref = this.session.ref; this.fig?.stop(); this.wakeOff(); this.touch(); this.key0 = 'end'; this.mode = 'end'; this.el.dataset.mode = 'end'; this.el.classList.remove('idle', 'paused'); const sk = this.session.scene || 'evening'; this.el.classList.toggle('onnight', skyIsDark(sk));
-    const d = document.createElement('div'); d.className = 'scenebox end'; d.innerHTML = `${place(sk, { live: true, wx: true })}<div class="endinfo"><p class="over">${esc(this.session.name)}</p><h1>${sec >= 45 ? `${Math.max(1, Math.round(sec / 60))} ${Math.round(sec / 60) > 1 ? 'minutes' : 'minute'},<br>well spent.` : 'That was a short one.'}</h1></div><div class="endpanel">${used.length > 1 ? `<p class="parts">${used.map(([k, v]) => `<span><b>${Math.max(1, Math.round(v / 60))}</b> ${STAGE_NAMES[k].toLowerCase()}</span>`).join('')}</p>` : ''}${weekGrass(week())}<div class="two"><button class="btn" data-p="done">Done</button>${ref ? `<button class="ib heart" data-p="fav" aria-label="Favourite" aria-pressed="${isFav(ref)}">${icon('heart')}</button>` : ''}</div></div>`;
+    const d = document.createElement('div'); d.className = 'scenebox end'; d.innerHTML = `${place(sk, { live: true, wx: true })}<div class="endinfo"><p class="over">${this.progDone || esc(this.session.name)}</p><h1>${sec >= 45 ? `${Math.max(1, Math.round(sec / 60))} ${Math.round(sec / 60) > 1 ? 'minutes' : 'minute'},<br>well spent.` : 'That was a short one.'}</h1></div><div class="endpanel">${used.length > 1 ? `<p class="parts">${used.map(([k, v]) => `<span><b>${Math.max(1, Math.round(v / 60))}</b> ${STAGE_NAMES[k].toLowerCase()}</span>`).join('')}</p>` : ''}${weekGrass(week())}<div class="two"><button class="btn" data-p="done">Done</button>${ref ? `<button class="ib heart" data-p="fav" aria-label="Favourite" aria-pressed="${isFav(ref)}">${icon('heart')}</button>` : ''}</div></div>`;
     const st = $('.stage', this.el), old = st.lastElementChild; st.append(d); this.box = d; if (old) { old.classList.add('out'); setTimeout(() => old.remove(), 900); } $('.btn', d).focus({ preventScroll: true });
   }
   leave() {

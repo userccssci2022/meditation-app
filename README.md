@@ -4,7 +4,9 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 
 - **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
 - **Breathe**: gentle, extended exhale, equal, box and more, or set every phase yourself
-- **Meditate**: mindfulness, body scan, morning, evening, stress release and silent, from 1 minute up
+- **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin
+- **Programmes**: four optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down). A missed day waits for you
+- **Meditate**: mindfulness, body scan, morning, evening, stress release and silent, from 1 minute up. Each guided kind has three scripts that take turns
 - **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
 - **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
 - **Sessions**: chain stretching, breathing, meditation and rest into one routine
@@ -23,7 +25,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 
 1. Open the address in **Safari**.
 2. Share → **Add to Home Screen** → Add.
-3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 22 MB; the second voice adds about 7 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 24 MB; the second voice adds about 7 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
 
 The Home Screen app and the Safari tab may keep separate data. Use Settings → backup to move it, and make a backup now and then, because clearing website data removes your history.
 
@@ -49,13 +51,15 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | Where | What |
 |---|---|
 | `js/data/` | exercises, routines, poses, meditations, breathing patterns, sound mixes |
+| `js/data/scripts.js` | the spoken meditations. A bar between spaces inside a line is a long pause |
+| `js/data/programmes.js`, `js/suggest.js` | the courses, and how Today picks a session |
 | `js/engine.js` | turns a session into timed steps, driven by the clock |
 | `js/audio.js` | sound layers, bells, voice, interruption recovery |
 | `js/player.js`, `js/views.js` | session player and the other screens |
 | `js/figure.js`, `js/place.js`, `js/palette.js`, `js/guide.js`, `js/scenes.js` | drawn figure, living landscapes and their colours, breathing guide, icons |
 | `js/store.js` | saved data (localStorage, copied to IndexedDB) |
 
-If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` (`SECOND=1` for the second voice) and `index-voice.sh` make the recordings. `tools/build-ambient.py` cuts the nature recordings into the chapters the app shuffles.
+If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` (`SECOND=1` for the second voice) and `index-voice.sh` make the recordings. `tools/build-ambient.py` cuts the nature recordings into the chapters the app shuffles. `tools/find-repeats.py <file>` shows whether a long recording is really a short loop.
 
 ## Tests
 

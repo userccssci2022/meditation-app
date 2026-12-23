@@ -5,11 +5,12 @@
 // Recorded layers are never simply looped. Each has several half-minute chapters that play in a shuffled order, each entered at
 // a random place, with equal-power crossfades scheduled on the audio clock. Only two chapters per layer are held in memory.
 import { hash } from './hash.js';
+import { plain } from './data/scripts.js';
 import { S } from './store.js';
 
 const BASE = new URL('../audio/', import.meta.url).href;
 // chapters, crossfade, speed variation, sample rate kept in memory
-const RECORDED = { rain: [5, 5, .03, 32000], ocean: [8, 6, .04, 24000], forest: [8, 6, .012, 32000], stream: [5, 5, .03, 32000], fire: [6, 4, .02, 32000], wind: [5, 7, .05, 24000], garden: [2, 5, .02, 32000], night: [6, 6, .01, 24000], pads: [7, 9, 0, 24000] };
+const RECORDED = { rain: [5, 5, .03, 32000], ocean: [8, 6, .04, 24000], forest: [8, 6, .012, 32000], stream: [5, 5, .03, 32000], fire: [6, 4, .02, 32000], wind: [5, 7, .05, 24000], garden: [8, 5, .02, 32000], night: [6, 6, .01, 24000], pads: [7, 9, 0, 24000] };
 const TRIM = { rain: 1.3, ocean: .95, forest: 1.05, stream: 1.2, fire: 1.15, wind: .95, garden: 1.05, bowls: .62, brown: .46, pink: .33, pads: 1.35, night: 1.25, thunder: .85 }, THUNDER = 6;
 const FAR = 45 * 60; // how much sound is queued before the screen locks, in case the page is put to sleep
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -255,7 +256,7 @@ export async function say(text, { force = false } = {}) {
     } catch { /* not cached and offline: fall through to the first voice, then the device voice */ }
   }
   if (!('speechSynthesis' in window) || current !== token) return;
-  const u = new SpeechSynthesisUtterance(text); const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en')); u.voice = vs.find((v) => /(Ava|Samantha|Serena|Zoe|Allison|Susan)/.test(v.name) && /premium|enhanced/i.test(v.name + v.voiceURI)) || vs.find((v) => /Samantha|Serena|Karen/.test(v.name)) || vs[0] || null;
+  const u = new SpeechSynthesisUtterance(plain(text)); const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en')); u.voice = vs.find((v) => /(Ava|Samantha|Serena|Zoe|Allison|Susan)/.test(v.name) && /premium|enhanced/i.test(v.name + v.voiceURI)) || vs.find((v) => /Samantha|Serena|Karen/.test(v.name)) || vs[0] || null;
   u.lang = u.voice?.lang || 'en-US'; u.rate = .86; u.pitch = .96; u.volume = S.settings.voiceVol; duck(true); u.onend = u.onerror = () => { if (current === token) { current = null; duck(false); } }; token.tts = true; speechSynthesis.speak(u);
 }
 export function hush(quick) {

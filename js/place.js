@@ -78,10 +78,13 @@ function paint(kind, W, H, dark, small) {
   cache.set(key, out); if (cache.size > 24 || [...cache.keys()].filter((k) => !k.endsWith('true')).length > 3) cache.delete([...cache.keys()].find((k) => !k.endsWith('true')) ?? cache.keys().next().value); return out;
 }
 
+// The scenes have a clock of their own. It runs freely while you touch the screen, eases to half speed when you stop, and nearly rests while you sit.
+let touched = 0; for (const e of ['pointerdown', 'pointermove', 'scroll', 'keydown', 'hashchange']) addEventListener(e, () => { touched = performance.now(); }, { capture: true, passive: true });
+const PACE = [1, .5, .14], SETTLE = 9000;
 /** <still-place kind="night" live> */
 export class Place extends HTMLElement {
   connectedCallback() {
-    if (this.cv) return; this.setAttribute('aria-hidden', 'true'); this.cv = document.createElement('canvas'); this.append(this.cv); this.x = this.cv.getContext('2d'); this.t0 = performance.now() - 4000; this.fx = {}; this.f = {};
+    if (this.cv) return; this.setAttribute('aria-hidden', 'true'); this.cv = document.createElement('canvas'); this.append(this.cv); this.x = this.cv.getContext('2d'); this.T = 4; this.pace = 1; this.last = 0; this.fx = {}; this.f = {};
     this.ro = new ResizeObserver(() => this.fit()); this.ro.observe(this); if (this.live) { this.io = new IntersectionObserver((e) => { this.seen = e.at(-1).isIntersecting; this.run(); }); this.io.observe(this); }
   }
   disconnectedCallback() { this.ro?.disconnect(); this.io?.disconnect(); cancelAnimationFrame(this.raf); clearTimeout(this.tm); this.raf = this.tm = 0; for (const c of this.querySelectorAll('canvas')) c.width = c.height = 1; this.replaceChildren(); this.cv = this.art = null; }
@@ -96,15 +99,17 @@ export class Place extends HTMLElement {
     if (small) { this.replaceChildren(this.cv); this.cv.width = W; this.cv.height = H; this.draw(0); return; }
     // Four sheets: sky and far ridges, drifting mist, the near ground, and a light top sheet for what moves. Only the last is redrawn.
     const { front, mist, P, c } = this.art, near = cv(W, H), top = cv(W * .75, H * .75), k = this.kind; this.cv.width = W; this.cv.height = H; near.getContext('2d').drawImage(front, 0, 0); this.d = top.getContext('2d');
-    const bank = (m, y, a, sec) => { const b = cv(m.width, m.height / 2), x = b.getContext('2d'); x.drawImage(m, 0, 0, b.width / 2, b.height); x.drawImage(m, b.width / 2, 0, b.width / 2, b.height); b.className = 'mist'; b.style.cssText = `top:${y * 100}%;opacity:${a};animation-duration:${sec}s;animation-delay:-${sec * .37}s`; return b; };
+    const bank = (m, y, a, sec) => { const b = cv(m.width, m.height / 2), x = b.getContext('2d'); x.drawImage(m, 0, 0, b.width / 2, b.height); x.drawImage(m, b.width / 2, 0, b.width / 2, b.height); b.className = 'mist'; b.style.cssText = `top:${y * 100}%;opacity:${a}`; this.fog.push([b, sec]); return b; }; this.fog = [];
     this.replaceChildren(this.cv, ...(k === 'studio' ? [] : [bank(mist[0], P.hz - .06, .8, 420)]), near, ...(P.water || ['stone', 'studio'].includes(k) ? [] : [bank(mist[1], k === 'reeds' ? .6 : .66, .5, 260)]), top); this.under(true); this.move(performance.now()); this.run();
   }
   seeds() { const r = rng(77); this.S = { blades: Array.from({ length: 46 }, () => [r(), r(), r(), r(), r()]), drops: Array.from({ length: 90 }, () => [r(), r(), r()]), motes: Array.from({ length: 26 }, () => [r(), r(), r(), r()]), glints: Array.from({ length: 54 }, () => [r(), r(), r(), r()]), birds: Array.from({ length: 5 }, () => [r(), r(), r()]) }; }
   /** Slow scenes need few frames. Nothing runs while hidden, off screen, beneath a session, or with reduced motion. */
   run() {
     cancelAnimationFrame(this.raf); clearTimeout(this.tm); this.raf = this.tm = 0; const root = document.documentElement.dataset; if (!this.live || !this.seen || !this.art || this.small || root.calm === '1') return;
-    const gap = root.eco === '1' ? 160 : { studio: 90, stone: 66 }[this.kind] || 42; const step = () => { this.raf = requestAnimationFrame((t) => { const off = document.hidden || this.closest('[inert]'); if (!off) this.move(t); this.tm = setTimeout(step, off ? 700 : this.closest('.idle') ? 190 : gap - 9); }); }; this.classList.add('drifting'); step();
+    const step = () => { this.raf = requestAnimationFrame((t) => { const off = document.hidden || this.closest('[inert]'), k = this.calm(t), wet = k === 1 && (this.f.rain || 0) > .05; if (!off) { const dt = Math.min(1, (t - (this.last || t)) / 1000); const to = PACE[wet ? 0 : k]; this.pace += (to - this.pace) * Math.min(1, dt * (to > this.pace ? 2.5 : .5)); this.T += dt * this.pace; this.last = t; this.move(t, dt); } // slow motion suits grass, not rain
+      this.tm = setTimeout(step, off ? 700 : Math.max(root.eco === '1' ? 160 : 0, this.kind === 'studio' ? 90 : 0, 50 * (k ? Math.pow(this.pace, -1.2) : 1)) - 9); }); }; this.last = 0; step();
   }
+  calm(t) { return this.closest('.idle') ? 2 : t - touched > SETTLE ? 1 : 0; } // the slower it moves, the fewer frames it needs
   get idle() { return !this.raf && !this.tm; }
   set light(k) { this._k = k; const n = Math.round(k * 400); if (n !== this.kn && this.art && !this.small) { this.kn = n; this.under(true); if (this.idle) this.move(performance.now()); } }
   set weather(fx) { this.fx = fx || {}; if (this.idle && this.art) this.small ? this.draw(0) : this.move(performance.now()); }
@@ -119,9 +124,9 @@ export class Place extends HTMLElement {
   }
   sun() { const { P } = this.art, k = this._k; let [x, y, r] = P.sun; if (k !== undefined && k !== null) { if (this.kind === 'evening') y = .27 + .29 * k; else if (P.moon) { x = .16 + .66 * k; y = .4 - .24 * Math.sin(Math.PI * (.15 + .7 * k)); } else { x = .14 + .68 * k; y = P.hz - .06 - (P.hz - .2) * Math.sin(Math.PI * (.08 + .72 * k)); } } return [x, y, r]; }
   draw() { const { sky, back, front } = this.art, x = this.x; x.drawImage(sky, 0, 0); this.sunlight(x, this.W, this.H); x.drawImage(back, 0, 0); x.drawImage(front, 0, 0); this.living(x, this.W, this.H, 4); }
-  move(now) {
-    if (this.hasAttribute('wx') && Place.mix) this.fx = Place.mix(); const ease = this.idle ? 1 : .06; for (const i of new Set([...Object.keys(this.fx), ...Object.keys(this.f)])) { this.f[i] = mixn(this.f[i] || 0, this.fx[i] || 0, ease); if (this.f[i] < .004 && !this.fx[i]) delete this.f[i]; }
-    this.under(); const x = this.d, { width: W, height: H } = x.canvas; x.clearRect(0, 0, W, H); this.living(x, W, H, (now - this.t0) / 1000);
+  move(now, dt = 0) {
+    if (this.hasAttribute('wx') && Place.mix) this.fx = Place.mix(); const ease = this.idle ? 1 : 1 - Math.exp(-dt * 1.4); for (const i of new Set([...Object.keys(this.fx), ...Object.keys(this.f)])) { this.f[i] = mixn(this.f[i] || 0, this.fx[i] || 0, ease); if (this.f[i] < .004 && !this.fx[i]) delete this.f[i]; }
+    this.under(); const x = this.d, { width: W, height: H } = x.canvas; x.clearRect(0, 0, W, H); this.living(x, W, H, this.T); for (const [b, sec] of this.fog) b.style.transform = `translate3d(${(-((this.T / sec + .37) % 1) * 50).toFixed(3)}%,0,0)`;
   }
   living(x, W, H, t) {
     const { c, P } = this.art, k = this.kind, fx = this.f, breeze = .5 + .5 * Math.sin(t * .21) * Math.sin(t * .083 + 1), wind = .35 + breeze * .55 + (fx.wind || 0) * 1.5, [sx, , sr] = this.sun(); x.globalAlpha = 1;
@@ -150,7 +155,7 @@ export class Place extends HTMLElement {
     const fg = x.createLinearGradient(0, y0, 0, H); fg.addColorStop(0, rgba(col, this.dark ? .1 : .34)); fg.addColorStop(1, rgba(col, 0)); x.fillStyle = fg; x.beginPath(); x.moveTo(W * .3 + dx, y0); x.lineTo(W * .74 + dx, y0); x.lineTo(W * .6 + dx, H); x.lineTo(W * .06 + dx, H); x.closePath(); x.fill();
   }
   sky(x, W, H, t, c, fx, wind) { // weather that follows the sounds that are playing
-    const r = fx.rain || 0; if (r > .02) { x.strokeStyle = rgba(this.dark || this.art.P.moon ? '#DCE4DF' : '#F8F6EE', .34 * Math.min(1, .4 + r)); x.lineWidth = Math.max(1, H * .0011); x.beginPath(); const n = Math.round(90 * Math.min(1, .25 + r)); for (let i = 0; i < n; i++) { const [a, b, d] = this.S.drops[i], sp = .75 + d * .5, y = ((b + t * sp) % 1.1) * H, l = H * (.018 + d * .024), px = ((a + t * .02 * wind + 1) % 1.1) * W - y * .05 * wind; x.moveTo(px, y); x.lineTo(px - l * .06 * wind, y + l); } x.stroke(); }
+    const r = fx.rain || 0, seen = this.small ? 1 : clamp((this.pace - .2) / .5); if (r > .02 && seen > .02) { x.strokeStyle = rgba(this.dark || this.art.P.moon ? '#DCE4DF' : '#F8F6EE', .34 * seen * Math.min(1, .4 + r)); x.lineWidth = Math.max(1, H * .0011); x.beginPath(); const n = Math.round(90 * Math.min(1, .25 + r)); for (let i = 0; i < n; i++) { const [a, b, d] = this.S.drops[i], sp = .75 + d * .5, y = ((b + t * sp) % 1.1) * H, l = H * (.018 + d * .024), px = ((a + t * .02 * wind + 1) % 1.1) * W - y * .05 * wind; x.moveTo(px, y); x.lineTo(px - l * .06 * wind, y + l); } x.stroke(); }
     const n = fx.night || (this.kind === 'night' && this.live ? .35 : 0), e = fx.fire || 0; if (n > .02) for (const [a, b, d, g] of this.S.motes.slice(0, 16)) { const s = Math.max(0, Math.sin(t * (.4 + d * .5) + g * TAU)); const px = (a + Math.sin(t * .13 + g * 9) * .05) * W, py = H * (.62 + b * .3 + Math.sin(t * .21 + a * 9) * .02), q = H * .0035; x.globalAlpha = s * s * Math.min(1, n * 1.6); const gg = x.createRadialGradient(px, py, 0, px, py, q * 4); gg.addColorStop(0, 'rgba(246,226,150,.95)'); gg.addColorStop(.25, 'rgba(240,214,130,.5)'); gg.addColorStop(1, 'rgba(240,214,130,0)'); x.fillStyle = gg; x.fillRect(px - q * 4, py - q * 4, q * 8, q * 8); }
     if (e > .02) { const fl = .8 + .12 * Math.sin(t * 7.3) + .08 * Math.sin(t * 12.7 + 2), gx = W * .5, gy = H * 1.02, gr = x.createRadialGradient(gx, gy, 0, gx, gy, H * .5); gr.addColorStop(0, `rgba(238,138,62,${.62 * e * fl})`); gr.addColorStop(.4, `rgba(222,110,50,${.22 * e * fl})`); gr.addColorStop(1, 'rgba(222,110,50,0)'); x.globalAlpha = 1; x.fillStyle = gr; x.fillRect(0, H * .4, W, H * .6); for (const [a, b, d, g] of this.S.motes) { const q = (t * (.05 + b * .07) + g) % 1; x.globalAlpha = (1 - q) * e * Math.min(1, q * 6); x.fillStyle = '#F6B26A'; x.beginPath(); x.arc(W * (.5 + (a - .5) * (.3 + q * .5)) + Math.sin(t + g * 9) * W * .02, H * (1 - q * .55), H * (.0012 + d * .0014), 0, TAU); x.fill(); } }
     if ((fx.wind || 0) > .05) { x.fillStyle = rgba(c[7], .8); for (const [a, b, d, g] of this.S.motes.slice(0, 5 + Math.round(fx.wind * 8))) { const q = (t * (.045 + d * .05) + g) % 1.2, px = (q - .1) * W, py = H * (.25 + b * .5 + Math.sin(q * 9 + a * 9) * .04), z = H * .0052; x.globalAlpha = .7; x.save(); x.translate(px, py); x.rotate(t * (1 + d) + a * 6); x.beginPath(); x.ellipse(0, 0, z, z * .4 * Math.abs(Math.sin(t * 2 + g * 9)) + z * .12, 0, 0, TAU); x.fill(); x.restore(); } } x.globalAlpha = 1;

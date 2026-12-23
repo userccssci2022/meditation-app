@@ -1,6 +1,7 @@
 // Session engine. A session (list of stages) is compiled to a flat list of timed steps.
 // Position is always derived from the wall clock, never counted, so throttled timers or a sleeping screen cannot make it drift.
 import { EX } from './data/exercises.js';
+import { SCRIPTS } from './data/scripts.js';
 import { MEDITATIONS, PATTERNS, PHRASES as P, customPhases } from './data/sessions.js';
 
 const SWITCH = 5, LINK = 9;
@@ -20,14 +21,19 @@ export function fitRoutine(items, total, trans, lead = 0) {
 }
 export const routineSeconds = (items, trans = 7) => items.reduce((a, i, n) => a + i.sec * EX[i.ex].sides + (EX[i.ex].sides === 2 ? SWITCH : 0) + (n ? trans : 0), 0);
 
-export function sitEvents(kind, total, len, { voice = true } = {}) {
-  const M = MEDITATIONS[kind] || MEDITATIONS.silent, ev = []; if (!voice || !M.open.length) return ev;
-  const lvl = total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, pick = (l) => l.filter((x) => x[0] <= lvl);
-  let t = 3; for (const [, s] of pick(M.open)) { ev.push({ at: t, say: s }); t += len(s) + 5; }
-  const close = pick(M.close); let e = total - 6; const tail = []; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= 6; }
-  const a = t + 2, b = tail.length ? tail[0].at - 10 : total - 6; let free = a;
-  for (const [, f, s] of pick(M.mid)) { const at = Math.max(free, a + (b - a) * f), l = len(s); if (at + l > b) break; ev.push({ at, say: s }); free = at + l + 9; }
-  return tail[0]?.at > free - 8 || !tail.length ? ev.concat(tail) : ev.concat(tail.slice(-1).filter((x) => x.at > free - 8));
+/** Quiet kept between two spoken lines, in seconds: [opening, body, before the closing words and between them]. Longer sittings breathe more. */
+const QUIET = [[5, 13, 7], [7, 20, 9], [8, 32, 10], [9, 45, 12]];
+/** The words of one sitting. `turn` picks the script; lines are left out before the quiet between them gets shorter than QUIET. */
+export function sitEvents(kind, total, len, { voice = true, turn = 0 } = {}) {
+  const all = SCRIPTS[kind] || []; if (!voice || !all.length) return [];
+  const M = all[turn % all.length], lvl = total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, [qo, qm, qc] = QUIET[lvl - 1], pick = (l) => l.filter((x) => x[0] <= lvl), ev = [];
+  let t = 3; for (const [, s] of pick(M.open)) { ev.push({ at: t, say: s }); t += len(s) + qo; }
+  const close = pick(M.close), tail = []; let e = total - 6; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= qc; }
+  const a = t + (qm - qo) / 2, b = tail[0].at - qm; let mid = pick(M.mid).map(([p, f, s]) => ({ p, f, say: s, l: len(s) }));
+  const need = () => mid.reduce((n, x) => n + x.l + qm, -qm); while (mid.length && need() > b - a) { const low = Math.max(...mid.map((x) => x.p)), c = mid.filter((x) => x.p === low); mid.splice(mid.indexOf(c[c.length >> 1]), 1); }
+  let free = a; for (const x of mid) { x.at = Math.max(free, a + (b - a) * x.f); free = x.at + x.l + qm; }
+  let lim = b; for (const x of [...mid].reverse()) { x.at = Math.min(x.at, lim - x.l); lim = x.at - qm; }
+  ev.push(...mid.map(({ at, say }) => ({ at, say }))); const end = ev.length ? ev.at(-1).at + len(ev.at(-1).say) : 0; return ev.concat(tail.filter((x) => x.at > end + 3)); // a very short sitting keeps only the closing words that fit
 }
 
 /** o: {prep, trans, voice, len(text) → seconds} */
@@ -64,7 +70,7 @@ export function compile(session, o = {}) {
       push({ type: 'breath', stage: si, dur: Math.max(cyc, Math.round(st.sec / cyc) * cyc), asked: st.sec, phases: ph, cycle: cyc, pattern: st.pattern });
     } else {
       if (lead > 0) push(start);
-      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
+      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
       if (st.bell) for (let b = st.bell * 60; b < st.sec - 5; b += st.bell * 60) bells.push({ at: b, bell: 'interval' });
       push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells });
     }

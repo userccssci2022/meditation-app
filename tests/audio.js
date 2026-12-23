@@ -1,5 +1,5 @@
 // node tests/audio.js <outdir> [seconds] [parts] — records what the sound engine really outputs, and checks controls, ducking, seams and recovery (real time)
-const only = process.argv[4]?.split(','); const { chromium } = require('playwright'), serve = require('./serve'), fs = require('fs'), assert = require('assert'); const out = process.argv[2], SEC = +process.argv[3] || 42;
+const only = process.argv[4]?.split(','); const { chromium } = require('playwright'), serve = require('./serve'), fs = require('fs'), assert = require('assert'); const out = process.argv[2]; fs.mkdirSync(out, { recursive: true }); const SEC = +process.argv[3] || 42;
 const wav = (f32, r) => { const n = f32.length, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(r, 24); b.writeUInt32LE(r * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.max(-1, Math.min(1, f32[i])) * 32767, 44 + i * 2); return b; };
 (async () => {
   const s = await serve(0), u = `http://localhost:${s.address().port}/`, b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); let bad = 0; const errs = [];
