@@ -71,7 +71,7 @@ If you change a spoken line and don't re-record it, that line uses the phone's o
 
 ```
 node tests/engine.test.mjs           # timing of every routine, sitting and pattern
-node tests/figure.test.mjs           # every movement: nothing through the floor, planted feet stay put
+node tests/figure.test.mjs           # every movement: nothing through the floor, planted feet stay put, joints bend the right way
 node tests/e2e.js [part,part]        # drives every screen, timer and saved item
 node tests/audio.js <outdir>         # records and measures what the sound engine really plays
 node tests/engine-audio.js [part,part] # all layers at full, a locked phone, the sleep timer, how sessions end, both voices
