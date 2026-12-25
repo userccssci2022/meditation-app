@@ -42,6 +42,7 @@ export function toast(msg, action) {
 
 /** Bottom sheet with drag-to-dismiss. render() → html; handlers get {close, redraw}. */
 export function sheet({ render, on = {}, mount, tall = false, label = '', onClose }) {
+  $('#toast').classList.remove('on'); // a message about what came before would lie over the new sheet's buttons
   const w = document.createElement('div'); w.className = 'sheet' + (tall ? ' tall' : ''); w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', label);
   w.innerHTML = `<div class="veil"></div><div class="panel"><div class="grab"><i></i><button class="x" aria-label="Close">${icon('close', 22)}</button></div><div class="body"></div></div>`; const body = $('.body', w), panel = $('.panel', w), prev = document.activeElement; let closed = false;
   const api = { el: body, close() { if (closed) return; closed = true; w.classList.remove('on'); onClose?.(); prev?.focus?.({ preventScroll: true }); setTimeout(() => w.remove(), 420); document.removeEventListener('keydown', key); }, redraw() { const y = body.scrollTop; body.innerHTML = render(); mount?.(body, api); body.scrollTop = y; } };
