@@ -36,6 +36,13 @@ export function sitEvents(kind, total, len, { voice = true, turn = 0, drift = fa
   ev.push(...mid.map(({ at, say }) => ({ at, say }))); const end = ev.length ? ev.at(-1).at + len(ev.at(-1).say) : 0; return ev.concat(tail.filter((x) => x.at > end + 3)); // a very short sitting keeps only the closing words that fit
 }
 
+/** A breathing stage in whole breaths. A pattern that slows down has a run for each pace, of up to a minute and a half, and spends what is left of the time on the last. */
+function pacing(ph, paces = [], sec) {
+  const all = [ph, ...paces], out = []; let left = sec;
+  all.forEach((phases, i) => { const cycle = phases.reduce((a, p) => a + p[1], 0), last = i === all.length - 1, n = Math.round((last ? left : Math.min(90, sec / (all.length + 1))) / cycle); if (last && n < 1 && i) return; const dur = Math.max(1, n) * cycle; left -= dur; out.push({ phases, cycle, dur }); });
+  return out;
+}
+
 /** Bedtime sessions end without a bell: Evening quiet by itself, others when `sleep` says so. */
 export const endsAsleep = (session) => session.sleep ?? !!MEDITATIONS[session.stages.at(-1)?.kind]?.sleep;
 /** o: {prep, trans, voice, len(text) → seconds}. The plan also says how it ends: `asleep` lets you drift off; `unsaid` has had no closing words. */
@@ -67,9 +74,9 @@ export function compile(session, o = {}) {
         }
       });
     } else if (type === 'breath') {
-      const ph = st.phases || (st.pattern === 'custom' ? customPhases(st.custom) : PATTERNS[st.pattern].ph), cyc = ph.reduce((a, p) => a + p[1], 0);
+      const ph = st.phases || (st.pattern === 'custom' ? customPhases(st.custom) : PATTERNS[st.pattern].ph), runs = pacing(ph, PATTERNS[st.pattern]?.paces, st.sec); let after = runs.reduce((a, r) => a + r.dur, 0);
       if (lead > 0) { if (t + len(P.follow) < lead + 1) seq(start.events, t, [P.follow]); push(start); }
-      push({ type: 'breath', stage: si, dur: Math.max(cyc, Math.round(st.sec / cyc) * cyc), asked: st.sec, phases: ph, cycle: cyc, pattern: st.pattern });
+      runs.forEach((r, i) => { after -= r.dur; push({ type: 'breath', stage: si, ...r, asked: st.sec, pattern: st.pattern, slower: i > 0, after }); });
     } else {
       if (lead > 0) push(start);
       const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn, drift: asleep && si === session.stages.length - 1 && !MEDITATIONS[kind].sleep }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
@@ -124,10 +131,10 @@ export class Engine {
   resume() { if (this.state !== 'paused') return; this.base = this.clock() - this.held * 1000; this.last = this.held; this.tickAt = this.clock(); this.state = 'running'; this.h.sync?.(); }
   seek(p, why = 'seek') { p = Math.max(0, Math.min(this.total - .01, p)); this.last = p; if (this.state === 'running') { this.base = this.clock() - p * 1000; this.tickAt = this.clock(); } else this.held = p; this.enter(p, why); }
   next() { // skip to the next thing to do; from the preparation, begin right away
-    const s = this.plan.steps; if (this.idx >= s.length - 1) { this.finish(); return; } this.seek(s[this.idx + 1].t0, 'skip');
+    const s = this.plan.steps; let i = this.idx + 1; while (s[i]?.slower) i++; if (i >= s.length) { this.finish(); return; } this.seek(s[i].t0, 'skip');
   }
   prev() { // restart this move, or go to the one before if it has only just begun
-    const s = this.plan.steps, live = (x) => !['gap', 'switch', 'lead'].includes(x.type); let i = this.idx; if (this.pos() - this.step.t0 < 3 || !live(this.step)) { i--; while (i > 0 && !live(s[i])) i--; } this.seek(s[Math.max(0, i)].t0, 'skip');
+    const s = this.plan.steps, live = (x) => !['gap', 'switch', 'lead'].includes(x.type), whole = (i) => { while (s[i]?.slower) i--; return Math.max(0, i); }; let i = whole(this.idx); if (this.pos() - s[i].t0 < 3 || !live(s[i])) { i--; while (i > 0 && !live(s[i])) i--; } this.seek(s[whole(i)].t0, 'skip');
   }
   /** Stay in the current step longer; everything after it moves along. */
   extend(sec) { const s = this.step; if (!s || !['running', 'paused'].includes(this.state)) return; const u = this.pos() - s.t0; s.dur += sec; for (const e of s.events) if (e.at > u && e.at > s.dur - sec - 6) e.at += sec; for (const x of this.plan.steps) if (x.i > s.i) x.t0 += sec; this.plan.total += sec; this.h.sync?.(); }

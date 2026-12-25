@@ -3,6 +3,8 @@ import { icon } from './scenes.js';
 import { load, S, onChange } from './store.js';
 import * as V from './views.js';
 import * as Media from './media.js';
+import * as Diary from './diary.js';
+import { audioState } from './audio.js';
 import { unfinished, settle } from './player.js';
 
 const TABS = [['today', 'Today'], ['stretch', 'Stretch'], ['breathe', 'Breathe'], ['sit', 'Meditate'], ['sound', 'Sound']];
@@ -21,7 +23,7 @@ function show() {
   $$('#tabs button').forEach((b) => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); document.title = name === 'today' ? 'STILL' : `${name[0].toUpperCase() + name.slice(1)} · STILL`;
 }
 function draw() {
-  const { el, view, arg } = cur, y = el.scrollTop, xs = $$('.tabs2, .mixes', el).map((x) => x.scrollLeft), a = document.activeElement, act = el.contains(a) ? a.dataset.a : null, lab = a?.getAttribute?.('aria-label'); el.innerHTML = view.render(arg); view.mount?.(el, arg); el.scrollTop = y; $$('.tabs2, .mixes', el).forEach((x, i) => { x.scrollLeft = xs[i] || 0; });
+  const { el, view, arg } = cur, y = el.scrollTop, xs = $$('.tabs2, .mixes', el).map((x) => x.scrollLeft), a = document.activeElement, act = el.contains(a) ? a.dataset.a : null, lab = a?.getAttribute?.('aria-label'); el.innerHTML = view.render(arg); view.mount?.(el, arg); el.scrollTop = y; $$('.tabs2, .mixes', el).forEach((x, i) => { if (i in xs) x.scrollLeft = xs[i]; }); // a new page has already brought its choice into view
   if (act) { const n = $$('[data-a]', el).find((x) => x.dataset.a === act && (!lab || x.getAttribute('aria-label') === lab)); n?.focus({ preventScroll: true }); }
 }
 // Back returns through the real history, so the edge swipe and the button agree.
@@ -35,13 +37,13 @@ async function offline() {
   try {
     const had = !!navigator.serviceWorker.controller, reg = await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'media') { off = e.data; offText(); } });
     const ask = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'media', second: S.settings.voiceSrc === 'studio2' })); setTimeout(ask, 1500); addEventListener('still:offline?', () => { offText(); ask(); }); addEventListener('online', ask);
-    const fresh = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('A new version is ready', ['Update', () => reg.waiting.postMessage({ type: 'skip' })]); }; fresh(); reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', fresh)); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && !$('#player')) { re = true; location.reload(); } });
+    const fresh = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('A new version is ready', ['Update', () => { Diary.note('update taken'); reg.waiting.postMessage({ type: 'skip' }); }]); }; fresh(); reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', fresh)); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && !$('#player')) { re = true; location.reload(); } });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   } catch {}
 }
 
 (async () => {
-  await load(); if (!unfinished()) settle(); Media.start((mix) => V.mixName(mix)); V.applyLook(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { V.applyLook(); cur && draw(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', V.applyLook);
+  Diary.start(audioState); await load(); if (!unfinished()) settle(); Media.start((mix) => V.mixName(mix)); V.applyLook(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { V.applyLook(); cur && draw(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', V.applyLook);
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}">${icon(IC[k], 26)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (location.hash === '#/' + b.dataset.t || (!location.hash && b.dataset.t === 'today')) cur.el.scrollTo({ top: 0, behavior: 'smooth' }); else V.go('/' + b.dataset.t); };
   addEventListener('hashchange', show); addEventListener('still:closed', () => cur && draw()); show(); document.body.classList.add('ready'); offline(); navigator.storage?.persist?.().catch(() => {});

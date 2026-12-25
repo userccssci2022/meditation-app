@@ -7,6 +7,7 @@
 import { hash } from './hash.js';
 import { plain } from './data/scripts.js';
 import { S } from './store.js';
+import { note } from './diary.js';
 
 const BASE = new URL('../audio/', import.meta.url).href;
 // chapters, crossfade, speed variation, sample rate kept in memory
@@ -23,7 +24,7 @@ const VOICES = { studio: 'voice', studio2: 'voice2' }, index = { voice: {}, voic
 const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
 export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
-const setStatus = (s) => { if (s !== status) { status = s; listeners.forEach((f) => f(s)); } };
+const setStatus = (s) => { if (s !== status) { status = s; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
 export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], mb: [...layers.values()].flatMap((l) => l.hold).concat([...buffers.values()], Object.values(noiseCache)).reduce((a, b) => a + b.length * b.numberOfChannels * 4 / 1048576, 0), queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
 export const context = () => ctx;
 export const tap = () => g?.limiter;
@@ -39,7 +40,7 @@ function build() {
   g.amb.connect(g.duck); g.duck.connect(g.under); g.under.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master); g.bell.connect(g.hall); g.hall.connect(g.send); g.cue.connect(g.master);
   g.send.connect(rev); rev.connect(revOut); revOut.connect(g.duck);
   g.master.connect(g.limiter); g.limiter.connect(ctx.destination);
-  ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
+  ctx.onstatechange = () => { note('sound ' + ctx.state); if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
   return ctx;
 }
 function impulse(sec) {
@@ -67,7 +68,7 @@ export async function restore() { // after a call, Siri or another app took the 
   await new Promise((r) => setTimeout(r, 160));
   if (ctx.state === 'running' && ctx.currentTime > t0) { setStatus('running'); keepAlive(true); return ctx; }
   const old = ctx, mix = Object.fromEntries([...layers].map(([k, l]) => [k, l.level])); layers.forEach((l) => l.kill()); layers.clear();
-  try { old.onstatechange = null; old.close(); } catch {}
+  try { old.onstatechange = null; old.close(); } catch {} note('sound made again');
   const left = sleepAt ? sleepAt - t0 : 0, need = until - t0; build(); try { await ctx.resume(); } catch {} setMix(mix, 1); if (left > 0) sleepIn(left, sleepFade); reach(need); keepAlive(true); stuck = 0; return ctx;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); });
@@ -82,7 +83,7 @@ export function keepAlive(on) {
     const n = 8000, v = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, i % 2 ? 1 : -1, true);
-    keep = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); keep.loop = true; keep.setAttribute('playsinline', '');
+    keep = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); keep.loop = true; keep.setAttribute('playsinline', ''); keep.onpause = () => { if (wanted) note('silent track paused by the phone'); };
   }
   keep.play().catch(() => {});
 }

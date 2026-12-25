@@ -3,7 +3,7 @@
 Stretching, breathing, meditation and ambient sound in one calm place. A Progressive Web App for iPhone: no account, no backend, no build step. Everything you save stays on your device.
 
 - **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
-- **Breathe**: gentle, extended exhale, equal, box and more, or set every phase yourself
+- **Breathe**: gentle, extended exhale, equal, box and more, one that slows down as you go, or set every phase yourself
 - **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
 - **Programmes**: five optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down, a week of kindness). A missed day waits for you
 - **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
@@ -49,7 +49,7 @@ node tests/serve.js 8080     # then open http://localhost:8080
 
 ## Change it
 
-Plain ES modules; nothing to compile. **After changing any app file, raise `VERSION` in `sw.js`**, or installed copies keep the old one. If you replace a sound but keep its file name, also raise the number in `still-media-1`.
+Plain ES modules; nothing to compile. **After changing any app file, raise `VERSION` in `sw.js`**, or installed copies keep the old one. If you replace a sound but keep its file name, also raise the number in `MEDIA` there, and installed copies download all the sounds again.
 
 | Where | What |
 |---|---|
@@ -60,6 +60,7 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/engine.js` | turns a session into timed steps, driven by the clock |
 | `js/audio.js`, `js/sleep.js` | sound layers, bells, voice, interruption recovery; the sleep timer and the fade at bedtime |
 | `js/media.js` | what the lock screen shows and does |
+| `js/diary.js` | notes on what the phone did with the sound and the screen, to copy from Settings → About STILL when something goes wrong on a real iPhone |
 | `js/player.js`, `js/views.js` | session player and the other screens |
 | `js/figure.js`, `js/place.js`, `js/palette.js`, `js/guide.js`, `js/scenes.js` | drawn figure, living landscapes and their colours, breathing guide, icons |
 | `js/store.js` | saved data (localStorage, copied to IndexedDB) |

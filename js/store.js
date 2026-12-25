@@ -2,6 +2,7 @@
 import { EX } from './data/exercises.js';
 import { DAYS, isTime } from './remind.js';
 import { MEDITATIONS, PATTERNS, SOUNDS } from './data/sessions.js';
+import { clear as clearDiary } from './diary.js';
 const KEY = 'still.v2';
 export const DRIFTS = [0, 10, 20, 30, 45, 60]; // minutes that the sound goes on after a bedtime sitting, fading
 export const DEFAULTS = {
@@ -59,7 +60,7 @@ export function importData(text) {
   if (j.app !== 'still' || !d || typeof d !== 'object' || ['hist', 'routines', 'flows', 'sits', 'mixes', 'favs'].some((k) => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('not a Still backup');
   const o = fill(d), lost = tidy(o); S = o; save(); return lost;
 }
-export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} save(); }
+export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} clearDiary(); save(); }
 
 export const isFav = (id) => S.favs.includes(id);
 export const toggleFav = (id) => { S.favs = isFav(id) ? S.favs.filter((x) => x !== id) : [...S.favs, id]; save(); return isFav(id); };

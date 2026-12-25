@@ -1,5 +1,6 @@
 // The sleep timer. There is one for the whole app: set by hand on the Sound screen, or by a session that leaves its sound to fade.
 import * as A from './audio.js';
+import { note } from './diary.js';
 let from = 0, ends = 0, mins = 0, own = false; // own: a session set it, and may move it or take it back
 const tell = () => dispatchEvent(new Event('still:mix')), put = (sec, m, session) => { from = Date.now(); ends = from + sec * 1000; mins = m; own = session; };
 export const left = () => ends ? Math.max(0, (ends - Date.now()) / 1000) : 0;
@@ -14,4 +15,4 @@ export function set(m) { A.unlock(); if (m) { put(m * 60, m, false); A.sleepIn(m
 export function after(sec, m) { if (ends && !own) return; const fade = Math.max(12, m * 60); put(sec + fade, m, true); A.sleepIn(sec + fade, fade); }
 /** Undoes `after`, and says if there was anything to undo. `wait`: the sound is being stopped and needs that many seconds to go. */
 export function takeBack(wait = 0) { if (!ends || !own) return false; ends = 0; A.sleepOff(wait); return true; }
-setInterval(() => { if (!ends || Date.now() < ends) return; ends = 0; if (A.playing()) A.stopMix(.5); A.sleepOff(2); tell(); dispatchEvent(new Event('still:quiet')); }, 1000);
+setInterval(() => { if (!ends || Date.now() < ends) return; note(`sound faded out, ${Math.round((Date.now() - ends) / 1000)} s after it was due`); ends = 0; if (A.playing()) A.stopMix(.5); A.sleepOff(2); tell(); dispatchEvent(new Event('still:quiet')); }, 1000);

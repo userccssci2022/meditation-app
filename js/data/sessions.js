@@ -11,12 +11,14 @@ export const MEDITATIONS = {
   rest: { name: 'Relaxation', line: 'Lie back and let go', scene: 'night', hidden: true, about: 'A short rest to finish.' }
 };
 
-// phases: [kind, seconds, fullness at the end 0..1]
+// phases: [kind, seconds, fullness at the end 0..1]. paces: what a pattern slows down to, one after another
+const tide = ([i, o]) => [['in', i, 1], ['out', o, 0]];
 export const PATTERNS = {
   gentle: { name: 'Gentle pace', line: 'In 4, out 6', about: 'About six breaths a minute. An easy place to start.', ph: [['in', 4, 1], ['out', 6, 0]] },
   extended: { name: 'Extended exhale', line: 'In 4, out 8', about: 'A long, unforced breath out. Shorten it if you run out of air.', ph: [['in', 4, 1], ['out', 8, 0]] },
   equal: { name: 'Equal breath', line: 'In 5, out 5', about: 'The same length in and out. Even and steady.', ph: [['in', 5, 1], ['out', 5, 0]] },
   box: { name: 'Box breath', line: 'In 4, hold 4, out 4, hold 4', about: 'Four equal sides. Keep the holds soft, and skip them if they feel like strain.', ph: [['in', 4, 1], ['hold', 4, 1], ['out', 4, 0], ['rest', 4, 0]] },
+  ebb: { name: 'Ebbing tide', line: 'In 4, out 6, then slower', about: 'Starts at six breaths a minute and slows, little by little, to three. The last breaths are in 8, out 12.', ph: tide([4, 6]), paces: [[5, 8], [6, 9], [7, 11], [8, 12]].map(tide) },
   slow: { name: 'Slow tide', line: 'In 6, out 9', about: 'Four breaths a minute. For when the gentle pace feels quick.', ph: [['in', 6, 1], ['out', 9, 0]] },
   deep: { name: 'Deep tide', line: 'In 8, out 12', about: 'Three breaths a minute. Only if slower breathing is already comfortable.', ph: [['in', 8, 1], ['out', 12, 0]] },
   long: { name: 'Long tide', line: 'In 10, out 15', about: 'The slowest pattern here, for practised breathers.', ph: [['in', 10, 1], ['out', 15, 0]] },
