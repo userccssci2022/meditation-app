@@ -64,6 +64,15 @@ export function save() {
   subs.forEach((f) => f()); return ok;
 }
 export const set = (k, v) => { S.settings[k] = v; save(); };
+
+// ---- what an editor holds and has not saved. It is written down when the app leaves the screen, because the phone may close it there
+const WORK = 'still.work';
+export const keepWork = (w) => { try { if (w) localStorage.setItem(WORK, JSON.stringify({ ...w, t: Date.now() })); else localStorage.removeItem(WORK); } catch {} };
+/** The work kept within the last day, taken out of the store and made safe like everything else. */
+export function keptWork() {
+  let w = null; try { w = JSON.parse(localStorage.getItem(WORK)); } catch {} keepWork(); if (!obj(w) || !['routines', 'flows'].includes(w.on) || !(Math.abs(Date.now() - w.t) < 864e5)) return null;
+  const o = fill({ [w.on]: [w.it] }); tidy(o); const it = o[w.on][0]; return it ? { on: w.on, id: w.id, at: w.at, home: w.home, it, was: w.changed === false ? JSON.stringify(it) : '' } : null;
+}
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const exportData = (at = Date.now()) => JSON.stringify({ app: 'still', v: 2, at: new Date(at).toISOString(), data: { ...S, seen: { ...S.seen, backup: at } } }, null, 1);
 export function importData(text) {
@@ -71,7 +80,7 @@ export function importData(text) {
   if (j.app !== 'still' || !d || typeof d !== 'object' || ['hist', 'routines', 'flows', 'sits', 'mixes', 'favs'].some((k) => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('not a Still backup');
   const o = fill(d), lost = tidy(o); S = o; save(); return lost;
 }
-export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} clearDiary(); save(); }
+export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} keepWork(); clearDiary(); save(); }
 
 export const isFav = (id) => S.favs.includes(id);
 export const toggleFav = (id) => { S.favs = isFav(id) ? S.favs.filter((x) => x !== id) : [...S.favs, id]; save(); return isFav(id); };
