@@ -36,7 +36,7 @@ export function wire(el, on) {
 }
 let toastT = 0;
 export function toast(msg, action) {
-  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2600);
+  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`; t.classList.add('on'); t.onclick = () => t.classList.remove('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2600);
   if (action) $('button', t).onclick = () => { t.classList.remove('on'); action[1](); };
 }
 

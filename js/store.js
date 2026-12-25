@@ -75,12 +75,14 @@ export function keptWork() {
 }
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const exportData = (at = Date.now()) => JSON.stringify({ app: 'still', v: 2, at: new Date(at).toISOString(), data: { ...S, seen: { ...S.seen, backup: at } } }, null, 1);
+let before = null; // what a restored backup took the place of
 export function importData(text) {
   const j = JSON.parse(text), d = j.data;
   if (j.app !== 'still' || !d || typeof d !== 'object' || ['hist', 'routines', 'flows', 'sits', 'mixes', 'favs'].some((k) => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('not a Still backup');
-  const o = fill(d), lost = tidy(o); S = o; save(); return lost;
+  const o = fill(d), lost = tidy(o); before = S; S = o; save(); return lost;
 }
-export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} keepWork(); clearDiary(); save(); }
+export const undoImport = () => { if (before) { S = before; before = null; save(); } };
+export function eraseAll() { S = fill({ seen: { v1: 1 } }); before = null; try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} keepWork(); clearDiary(); save(); }
 
 export const isFav = (id) => S.favs.includes(id);
 export const toggleFav = (id) => { S.favs = isFav(id) ? S.favs.filter((x) => x !== id) : [...S.favs, id]; save(); return isFav(id); };
