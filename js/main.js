@@ -13,10 +13,11 @@ let cur = null; const scrolls = {}, DEPTH = { routine: 1, activity: 1, settings:
 function show() {
   const [, name = 'today', arg = ''] = (location.hash || '#/today').slice(1).split('/'), [view, tab] = ROUTES[name] || ROUTES.today, key = name + arg;
   const here = location.hash || '#/today', depth = (DEPTH[name] || 0) + (['settings', 'programme'].includes(name) && arg ? 1 : 0), dir = cur ? Math.sign(depth - cur.depth) : 0; if (trail.at(-2) === here) trail.pop(); else if (trail.at(-1) !== here) trail.push(here); document.body.dataset.dir = dir > 0 ? 'in' : dir < 0 ? 'out' : '';
-  if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), dir ? 400 : 260); }
+  const moved = !!cur; if (cur) { scrolls[cur.key] = cur.el.scrollTop; const o = cur.el; o.classList.add('bye'); o.inert = true; setTimeout(() => o.remove(), dir ? 400 : 260); }
   $$('.sheet').forEach((s) => $('.x', s).click());
   const el = document.createElement('div'); el.className = 'view v-' + name; document.body.dataset.full = ['sit', 'breathe'].includes(name) ? '1' : ''; $('#main').append(el); cur = { el, view, arg, key, name, depth };
   view.enter?.(arg); wire(el, Object.fromEntries(Object.entries(view.on).map(([k, f]) => [k, (a, b, e) => f(a, b, e, arg)]))); draw(); if (['today', 'stretch', 'sound'].includes(name)) el.scrollTop = scrolls[key] || 0;
+  const a = document.activeElement, h = $('h1', el); if (moved && h && (a === document.body || a.closest('.bye, .sheet'))) { h.tabIndex = -1; h.focus({ preventScroll: true }); } // what was tapped has gone, so a screen reader goes on from the new page's name
   $$('#tabs button').forEach((b) => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); document.title = name === 'today' ? 'STILL' : `${name[0].toUpperCase() + name.slice(1)} · STILL`;
 }
 function draw() {

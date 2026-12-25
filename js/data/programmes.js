@@ -69,6 +69,17 @@ export const PROGRAMMES = [
       ['Heavy', 'You cannot make yourself fall asleep. You can lie down and let yourself be heavy, and that is worth having either way.', br(3), si(10, 'body', 1)],
       ['The same order', 'Repeat your evening in the same order, and each step starts to announce the next.', st(6, 'child', 'thread', 'knees-chest', 'happy-baby', 'legs-wall'), br(3), si(5, 'evening', 1)],
       ['Your own version', 'Which evening worked best? That one can be your routine now. You will find its parts under Choose another.', st(6, 'butterfly', 'child', 'supine-twist', 'happy-baby', 'legs-wall'), br(3, 'extended'), si(6, 'evening', 0)]
+    ] },
+  { id: 'kind', name: 'A kinder week', line: 'Seven days of small good wishes', scene: 'evening', mix: { fire: .3, pads: .15 },
+    about: 'A week of loving-kindness, from five minutes to twelve. All you do is wish people well, silently, beginning with someone who makes it easy.',
+    days: [
+      ['Someone easy', 'Begin with a person, or an animal, who makes you smile without trying. This is easiest to learn where it already comes naturally.', si(5, 'kindness', 0)],
+      ['No feeling required', 'You may feel warm, or nothing at all. The practice is the wishing. What you feel while you do it is up to the day.', br(2), si(5, 'kindness', 0)],
+      ['Your turn', 'Being kind to yourself can feel strange. Try the voice you would use with a friend who has had a long day.', si(7, 'kindness', 1)],
+      ['Shoulders first', 'It is hard to wish anyone well with your shoulders up by your ears. Loosen them, and then begin.', st(4, 'shoulder-rolls', 'neck-side', 'cat-cow', 'child'), si(5, 'kindness', 1)],
+      ['On foot', 'As you walk today, wish the people you pass a good day, without a word. Nobody will know, and that is half the pleasure.', si(8, 'walk', 1)],
+      ['Someone who tries your patience', 'Choose someone mildly annoying, and not the hardest person you know. Wishing them well does not mean agreeing with them.', si(10, 'kindness', 2)],
+      ['One to keep', 'Pick the wish you liked best this week. It fits into a queue, a red light, or the last minute before you fall asleep.', br(2), si(10, 'kindness', 0)]
     ] }
 ].map((p) => ({ ...p, days: p.days.map(([name, teach, ...stages]) => ({ name, teach, stages, min: stages.reduce((a, s) => a + s.min, 0) })) }));
 export const programme = (id) => PROGRAMMES.find((p) => p.id === id);
