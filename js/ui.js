@@ -31,9 +31,17 @@ export const choice = (act, list, cur) => `<div class="choice" role="radiogroup"
 
 /** Delegated events: data-a="name:arg" for taps, data-i="name" for inputs. */
 export function wire(el, on) {
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; if (b.matches('.btn,.heart,.step button,[role=radio],[role=switch],[role=tab]')) buzz(); const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } });
+  const act = (b, e) => { if (b.matches('.btn,.heart,.step button,[role=radio],[role=switch],[role=tab]')) buzz(); const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } }; let held = null;
+  el.addEventListener('pointerdown', (e) => { // a stepper that is held goes on by itself, faster after a while. Each step draws the page again, so the button is looked up by its name
+    held = null; const b = e.target.closest('.step button'), name = b?.dataset.a; if (!b || e.button) return; let n = 0, t = 0, over = false;
+    const step = () => { const x = $$('.step button', el).find((y) => y.dataset.a === name); if (!x || !el.isConnected) return off(); held = name; act(x, e); if (!over) t = setTimeout(step, ++n < 8 ? 140 : 90); }, moved = (m) => { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 26) off(); };
+    const off = () => { over = true; clearTimeout(t); for (const k of ENDS) removeEventListener(k, off); removeEventListener('pointermove', moved); };
+    for (const k of ENDS) addEventListener(k, off); addEventListener('pointermove', moved); for (const k of ['touchend', 'touchcancel']) b.addEventListener(k, off); t = setTimeout(step, 450); // a finger's own events go to the button it came down on, even when that has left the page
+  });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; if (held === b.dataset.a && e.detail) { held = null; return; } act(b, e); }); // the tap that ends a long press is not one more step
   el.addEventListener('input', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; if (b.type === 'range') b.style.setProperty('--v', (b.value - b.min) / (b.max - b.min) * 100 + '%'); on[b.dataset.i]?.(b.value, b, e); });
 }
+const ENDS = ['pointerup', 'pointercancel', 'blur', 'visibilitychange'];
 let toastT = 0;
 export function toast(msg, action) {
   const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`; t.classList.add('on'); t.onclick = () => t.classList.remove('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2600);
