@@ -40,6 +40,7 @@ The Home Screen app and the Safari tab may keep separate data. Use Settings → 
 - After the page has been frozen, a stretch waits for you, paused. A meditation keeps real time, and so does breathing while its sound is on.
 - While the page is hidden STILL has at least 45 minutes of sound already queued, and enough to reach the end of a session or a sleep timer. If iOS lets it run on longer than that without waking the page, layers fade out until you return.
 - A mix that you pause from the lock screen can be started again from there for ten minutes. After that iOS may put the app to sleep, and you have to open it.
+- iOS can open a Home Screen app one status bar too short, with an empty strip under the tabs. STILL gets it to use the whole screen. If iOS keeps the strip all the same, the tabs move down towards it.
 - Safari has no public vibration feature for web apps. The taps use a system switch on recent iOS versions and simply do nothing where that is not available.
 
 ## Run it locally
@@ -63,6 +64,7 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/audio.js`, `js/sleep.js` | sound layers, bells, voice, interruption recovery; the sleep timer and the fade at bedtime |
 | `js/media.js` | what the lock screen shows and does |
 | `js/diary.js` | notes on what the phone did with the sound and the screen, to copy from Settings → About STILL when something goes wrong on a real iPhone |
+| `js/fill.js` | gets the whole height of the iPhone's screen for the Home Screen app |
 | `js/player.js`, `js/views.js` | session player and the other screens |
 | `js/figure.js`, `js/place.js`, `js/palette.js`, `js/guide.js`, `js/scenes.js` | drawn figure, living landscapes and their colours, breathing guide, icons |
 | `js/store.js` | saved data (localStorage, copied to IndexedDB) |

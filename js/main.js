@@ -4,6 +4,7 @@ import { load, S, onChange } from './store.js';
 import * as V from './views.js';
 import * as Media from './media.js';
 import * as Diary from './diary.js';
+import * as Fill from './fill.js';
 import { audioState, onStatus, restore } from './audio.js';
 import { active, unfinished, settle } from './player.js';
 
@@ -44,7 +45,7 @@ async function offline() {
 }
 
 (async () => {
-  Diary.start(audioState); onStatus((s) => { const t = $('#toast'), m = 'The sound has stopped.'; if (s === 'blocked' && !$('#player')) toast(m, ['Bring it back', restore]); if (s === 'running' && t.textContent.startsWith(m)) t.classList.remove('on'); }); // a session has its own button for this
+  Diary.start(audioState); Fill.start(); onStatus((s) => { const t = $('#toast'), m = 'The sound has stopped.'; if (s === 'blocked' && !$('#player')) toast(m, ['Bring it back', restore]); if (s === 'running' && t.textContent.startsWith(m)) t.classList.remove('on'); }); // a session has its own button for this
   await load(); if (!unfinished()) settle(); V.resume(); Media.start((mix) => V.mixName(mix)); V.applyLook(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { V.applyLook(); cur && draw(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', V.applyLook); V.sideways.addEventListener('change', () => ['breathe', 'sit', 'sound'].includes(cur?.name) && draw(true)); // the other pages only change their layout, and drawing one again would end the typing of a name
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}">${icon(IC[k], 26)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (location.hash === '#/' + b.dataset.t || (!location.hash && b.dataset.t === 'today')) cur.el.scrollTo({ top: 0, behavior: 'smooth' }); else V.go('/' + b.dataset.t); };
