@@ -165,7 +165,7 @@ export const routineEditor = {
 };
 const res = (q) => { q = q.trim().toLowerCase(); return AREAS.map(([k, l]) => { const es = EXERCISES.filter((e) => e.area === k && (!q || (e.name + e.target + l).toLowerCase().includes(q))); return es.length ? `<h3>${l}</h3>${es.map((e) => `<button class="row" data-a="pick:${e.id}"><span class="th fg" data-fig="${e.id}"></span><span><b>${e.name}</b><small>${e.target}</small></span><em class="tag"></em></button>`).join('')}` : ''; }).join('') || '<p class="note">No moves match that.</p>'; };
 const clean = () => { const { fresh, area: _, ...r } = draft; return { ...r, name: draft.name.trim() || 'My routine' }; };
-const store = () => { if (!draft.items.length) return toast('Add at least one move first'); const r = clean(), i = S.routines.findIndex((x) => x.id === r.id); if (!S.routines[i]) delete r.line; if (i < 0) S.routines.unshift(r); else S.routines[i] = r; save(); draft = null; toast('Routine saved'); go('/routine/' + r.id); };
+const store = () => { if (!draft) return; if (!draft.items.length) return toast('Add at least one move first'); const r = clean(), i = S.routines.findIndex((x) => x.id === r.id); if (!S.routines[i]) delete r.line; if (i < 0) S.routines.unshift(r); else S.routines[i] = r; save(); draft = null; toast('Routine saved'); go('/routine/' + r.id); };
 
 // ================================================================ BREATHE
 let gd = null, fraf = 0; const LENGTHS = [...Array(60)].map((_, i) => i + 1).concat([65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120]);
