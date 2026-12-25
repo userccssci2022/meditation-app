@@ -7,7 +7,7 @@ import { guide, WORDS } from './guide.js';
 import { EX } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS } from './data/sessions.js';
 import { SCRIPTS, plain } from './data/scripts.js';
-import { compile, Engine, breathAt, planLines, STAGE_NAMES } from './engine.js';
+import { compile, Engine, goesOn, breathAt, planLines, STAGE_NAMES } from './engine.js';
 import * as A from './audio.js';
 import { S, save, set, uid, week, isFav, toggleFav, dayKey } from './store.js';
 import { areasOf } from './suggest.js';
@@ -35,11 +35,11 @@ export async function play(session, { at = 0, credit = null } = {}) {
 const put = (e, t) => { t = String(t); if (e.textContent !== t) e.textContent = t; }; // five times a second, but the page only changes when the words do
 class Player {
   constructor(session, plan, at, credit) {
-    this.session = session; this.plan = plan; this.lines = planLines(plan); this.bells = []; this.cues = []; this.shown = 0; this.wasPlaying = A.playing(); this.startMix = A.currentMix();
+    this.session = session; this.plan = plan; this.lines = planLines(plan); this.bells = []; this.lines2 = new Map(); this.cues = []; this.shown = 0; this.wasPlaying = A.playing(); this.startMix = A.currentMix();
     const mix = session.mix || (S.settings.autoSound && !this.wasPlaying ? S.mix : null); if (mix && Object.keys(mix).length) A.setMix(mix, 4);
     this.el = document.createElement('section'); this.el.id = 'player'; this.el.setAttribute('aria-label', session.name); this.shell(); $('#app').append(this.el); $('#main').inert = true; $('#tabs').inert = true;
     requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.add('on'))); this.lastBack = document.activeElement;
-    this.eng = new Engine(plan, { step: (s, why) => this.step(s, why), event: (e, s) => this.event(e, s), sync: () => this.sync(), done: (c) => this.done(c), away: () => { this.paint(); this.caption('Waiting for you', 'Paused while the screen was away.'); } });
+    this.eng = new Engine(plan, { step: (s, why) => this.step(s, why), event: (e, s) => this.event(e, s), sync: (why) => this.sync(why), done: (c) => this.done(c), away: () => { this.paint(); this.caption('Waiting for you', 'Paused while the screen was away.'); } });
     A.preload(this.lines.slice(0, 6)); if (credit) Object.assign(this.eng.credit, credit); this.eng.start(at); this.tick = setInterval(() => this.beat(), 200); this.raf = requestAnimationFrame((t) => this.frame(t));
     this.wake(); this.vis = () => { if (!document.hidden) { this.wake(); this.beat(); } else this.snap(); }; document.addEventListener('visibilitychange', this.vis); addEventListener('pagehide', this.hide = () => this.snap());
     this.offStatus = A.onStatus((s, id) => { if (s === 'blocked') $('.restore', this.el).hidden = false; if (s === 'running') { $('.restore', this.el).hidden = true; this.sync(); this.payOwed(); } if (s === 'missing') toast('That sound has not been saved for offline use yet.'); });
@@ -59,7 +59,7 @@ class Player {
   }
   quiet() { return ['sit', 'rest', 'breath'].includes(this.eng.step?.type) && this.eng.state === 'running'; }
   touch() { this.dimAt = Date.now(); this.el.classList.remove('idle'); $('.dim', this.el).hidden = true; }
-  voice() { set('voice', !S.settings.voice); const b = $('[data-p=voice]', this.el); b.innerHTML = icon(S.settings.voice ? 'voice' : 'mute'); b.setAttribute('aria-pressed', S.settings.voice); if (!S.settings.voice) A.hush(); toast(S.settings.voice ? 'Voice on' : 'Voice off. Cues still appear on screen.'); }
+  voice() { set('voice', !S.settings.voice); const b = $('[data-p=voice]', this.el); b.innerHTML = icon(S.settings.voice ? 'voice' : 'mute'); b.setAttribute('aria-pressed', S.settings.voice); if (!S.settings.voice) { A.hush(); A.clearVoice(); } else this.sync(); toast(S.settings.voice ? 'Voice on' : 'Voice off. Cues still appear on screen.'); }
   toggle() { if (this.eng.state === 'running') { this.eng.pause(); A.hush(); } else { A.unlock(); A.sessionAudio(true); this.eng.resume(); this.wake(); } this.paint(); }
 
   // ---- step changes
@@ -96,16 +96,25 @@ class Player {
   caption(_, t, hold = 0) { if (this.mode !== 'sit') { if (this.mode === 'move') { this.fade($('.instr', this.box), t); this.instr = -2; } else $('.foot', this.box).textContent = t; return; } const c = $('.caption', this.box); this.fade(c, t); clearTimeout(this.capT); if (hold) this.capT = setTimeout(() => this.fade(c, ''), hold * 1000); }
 
   // ---- timed events
-  event(e, s) { if (e.say) { A.say(e.say); if (this.mode === 'sit') this.caption('', plain(e.say), A.spokenLength(e.say) + 3.5); } if (e.bell === 'tick') A.bell('tick'); }
-  sync() { // (re)build everything scheduled on the audio clock from the wall-clock position
-    this.bells.forEach((b) => b?.cancel()); this.bells = []; this.cues.forEach((c) => c?.cancel()); this.cues = []; this.nextCue = -1; this.endBell = null; const e = this.eng; if (!e || e.state !== 'running') return; const s = e.step, u = e.pos() - s.t0;
-    for (const b of s.bells || []) if (b.at > u - .3) this.bells.push(A.bell(b.bell === 'start' ? 'bright' : 'interval', b.at - u, 1));
-    const left = e.total - e.pos(); if (s.i === this.plan.steps.length - 1) this.bells.push(this.endBell = A.bell(S.settings.chime, left, 1));
+  event(e, s) { if (e.say) { const q = this.lines2.get(e); if (!q?.ok) { if (q) q.off = true; A.say(e.say); } if (this.mode === 'sit') this.caption('', plain(e.say), A.spokenLength(e.say) + 3.5); } if (e.bell === 'tick') A.bell('tick'); }
+  /** How far the audio clock has moved against the session, since both were last lined up. */
+  slip() { return A.context()?.state === 'running' ? Math.abs(A.audioState().time - this.eng.pos() - this.anchor) : 0; }
+  sync(why) { // (re)build everything scheduled on the audio clock from the wall-clock position
+    if (why === 'natural' && this.eng?.state === 'running' && this.eng.idx <= this.aheadTo && this.slip() < .4) return; // already in place
+    A.clearVoice(); this.lines2.clear(); this.aheadTo = -1;
+    this.bells.forEach((b) => b?.cancel()); this.bells = []; this.cues.forEach((c) => c?.cancel()); this.cues = []; this.nextCue = -1; this.endBell = null; const e = this.eng; if (!e || e.state !== 'running') return; const p = e.pos(), all = this.plan.steps, on = goesOn(this.plan, e.step); this.anchor = A.audioState().time - p;
+    // A sitting is written out to its end, and on through any sitting or rest that follows, in case the screen locks.
+    for (let i = e.idx; i === e.idx || (on && goesOn(this.plan, all[i])); i++) {
+      const s = all[i], u = p - s.t0; this.aheadTo = i;
+      for (const b of s.bells || []) if (b.at > u - .3) this.bells.push(A.bell(b.bell === 'start' ? 'bright' : 'interval', b.at - u, 1));
+      if (on && S.settings.voice) for (const x of s.events) if (x.say && x.at > u - .3) this.lines2.set(x, A.queueVoice(x.say, x.at - u));
+    }
+    const left = e.total - p; if (this.aheadTo === all.length - 1) this.bells.push(this.endBell = A.bell(S.settings.chime, left, 1));
   }
   payOwed() { if (this.owed && Date.now() < this.owed) { A.bell(S.settings.chime, .1); } this.owed = 0; }
 
   beat() {
-    this.eng.tick(); if (this.eng.state === 'done' || this.closed) return; this.paint(); if (++this.shown % 25 === 0) this.snap();
+    this.eng.tick(); if (this.eng.state === 'done' || this.closed) return; if (this.aheadTo >= 0 && goesOn(this.plan, this.eng.step) && this.eng.state === 'running' && this.slip() > .4 && !A.midLine()) this.sync(); this.paint(); if (++this.shown % 25 === 0) this.snap();
     const idle = Date.now() - this.dimAt, eco = S.settings.battery; if (this.quiet()) { if (idle > 6500) this.el.classList.add('idle'); if (eco && idle > 15000) $('.dim', this.el).hidden = false; }
   }
   paint() {

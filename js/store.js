@@ -1,4 +1,6 @@
 // All personal data lives on this device: localStorage for speed, mirrored to IndexedDB so it survives if one is cleared.
+import { EX } from './data/exercises.js';
+import { MEDITATIONS, PATTERNS, SOUNDS } from './data/sessions.js';
 const KEY = 'still.v2';
 export const DEFAULTS = {
   settings: { theme: 'sage', look: 'auto', voice: true, voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, haptic: true, text: 'auto', skin: 'c', wear: 'theme' },
@@ -7,6 +9,19 @@ export const DEFAULTS = {
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const fill = (d) => { const o = clone(DEFAULTS); for (const k in d) o[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && !['mix', 'shape'].includes(k) ? { ...o[k], ...d[k] } : d[k]; return o; };
+
+/** Leaves out anything the screens could not draw: moves, sounds and patterns this version does not have, entries without a time. Returns how many parts went. */
+function tidy(o) {
+  let lost = 0; const obj = (x) => x && typeof x === 'object' && !Array.isArray(x), num = Number.isFinite, keep = (l, ok) => { const r = (Array.isArray(l) ? l : []).filter((x) => obj(x) && ok(x)); lost += (l?.length || 0) - r.length; return r; };
+  const layers = (m) => { for (const k in m) if (!SOUNDS.some((s) => s[0] === k) || !num(m[k])) { delete m[k]; lost++; } return m; }, sit = (x) => Object.hasOwn(MEDITATIONS, x.kind) && num(x.min), breath = (x) => (x.pattern === 'custom' || Object.hasOwn(PATTERNS, x.pattern)) && num(x.min), move = (x) => Object.hasOwn(EX, x.ex) && num(x.sec);
+  const stage = (s) => num(s.min) && ({ stretch: () => !s.ex || (Array.isArray(s.ex) && s.ex.length && s.ex.every((x) => Object.hasOwn(EX, x))), breath: () => breath(s), sit: () => sit(s), rest: () => true }[s.t]?.() ?? false);
+  o.hist = keep(o.hist, (h) => num(h.t) && num(h.sec)); for (const h of o.hist) if (!obj(h.by)) h.by = {};
+  o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); return r.items.length || n === 0; });
+  o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); if (obj(f.mix)) layers(f.mix); else delete f.mix; return f.stages.length; });
+  o.sits = keep(o.sits, (p) => { if (obj(p.mix)) layers(p.mix); else delete p.mix; return sit(p); }); o.mixes = keep(o.mixes, (m) => obj(m.layers) && Object.keys(layers(m.layers)).length);
+  layers(o.mix); if (!sit(o.sit)) { o.sit = clone(DEFAULTS.sit); lost++; } if (!breath(o.breath)) { o.breath = clone(DEFAULTS.breath); lost++; }
+  return lost;
+}
 
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open('still', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const idbPut = async (v) => { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(v, KEY); } catch {} };
@@ -19,7 +34,7 @@ export const onChange = (f) => (subs.add(f), () => subs.delete(f));
 export async function load() {
   let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY)); } catch {}
   let mirror = false; if (!raw) { raw = await idbGet(); mirror = !!raw; }
-  S = fill(raw || {}); if (mirror) save();
+  S = fill(raw || {}); tidy(S); if (mirror) save();
   // Bring over sittings recorded by the first version of Still.
   if (!S.seen.v1) {
     try { const old = JSON.parse(localStorage.getItem('still.history.v1')) || []; for (const h of old) if (h.s && h.t) S.hist.push({ id: 'v1-' + h.t, t: h.t, sec: h.s, name: 'Sitting', by: { sit: h.s } }); S.hist.sort((a, b) => a.t - b.t); } catch {}
@@ -35,11 +50,11 @@ export function save() {
 }
 export const set = (k, v) => { S.settings[k] = v; save(); };
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-export const exportData = () => JSON.stringify({ app: 'still', v: 2, at: new Date().toISOString(), data: S }, null, 1);
+export const exportData = (at = Date.now()) => JSON.stringify({ app: 'still', v: 2, at: new Date(at).toISOString(), data: { ...S, seen: { ...S.seen, backup: at } } }, null, 1);
 export function importData(text) {
   const j = JSON.parse(text), d = j.data;
   if (j.app !== 'still' || !d || typeof d !== 'object' || ['hist', 'routines', 'flows', 'sits', 'mixes', 'favs'].some((k) => d[k] !== undefined && !Array.isArray(d[k]))) throw new Error('not a Still backup');
-  S = fill(d); save();
+  const o = fill(d), lost = tidy(o); S = o; save(); return lost;
 }
 export function eraseAll() { S = fill({ seen: { v1: 1 } }); try { localStorage.removeItem('still.history.v1'); localStorage.removeItem('still.live'); } catch {} save(); }
 
