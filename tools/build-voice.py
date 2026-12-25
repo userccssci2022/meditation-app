@@ -1,7 +1,8 @@
 """Pre-renders the guidance voice with Kokoro-82M (Apache-2.0).
 usage: node tools/list-lines.mjs > lines.json && python3 tools/build-voice.py lines.json kokoro-v1.0.onnx voices-v1.0.bin [shard shards]
 SECOND=1 renders the second voice. KEEP=<dir> keeps the uncompressed speech there and reuses it, to try other bit rates without speaking again. Only missing clips are rendered; clips no longer spoken are listed at the end. Then run tools/index-voice.sh.
-Meditation lines are spoken a sentence at a time, with a real pause after each full stop and a long one at " | "."""
+Meditation lines are spoken a sentence at a time, with a real pause after each full stop and a long one at " | ".
+On its own the model often opens a line of a few words with a small "uh" ("Uh, seated twist"), so those are spoken after another sentence, which is then cut off."""
 import json, os, re, subprocess, sys
 import numpy as np
 from kokoro_onnx import Kokoro
@@ -9,6 +10,7 @@ import onnxruntime as ort
 VOICE, FOLDER = ('am_michael', 'voice2') if os.environ.get('SECOND') else ('af_heart', 'voice')
 OUT = os.environ.get('OUT') or os.path.join(os.path.dirname(__file__), '..', 'audio', FOLDER); os.makedirs(OUT, exist_ok=True)
 SENTENCE, LIST, LONG, LEVEL, KBPS = 1.25, .75, 3.4, -22.7, 40
+LEAD, SHORT = 'Here is the next one. ', 8 # words
 def trim(a, pre=.03, post=.16): on = np.where(np.abs(a) > .004)[0]; return a[max(0, on[0] - int(pre * SR)):on[-1] + int(post * SR)]
 def gaps(a): # silent stretches inside the audio, longest first
     n = SR // 100; e = np.abs(a[:len(a) // n * n]).reshape(-1, n).max(1) < .012; out, s = [], None
@@ -22,7 +24,11 @@ def chunks(text): # sentences; very short ones stay together, because the model 
         if out and (len(s.split()) < 4 or len(out[-1][-1].split()) < 4) : out[-1].append(s)
         else: out.append([s])
     return out
-def speak(k, text, speed): return trim(k.create(text.replace('’', "'"), voice=VOICE, speed=speed)[0].astype(np.float64))
+def speak(k, text, speed):
+    say = lambda t, s: k.create(t.replace('’', "'"), voice=VOICE, speed=s)[0].astype(np.float64)
+    if len(text.split()) >= SHORT: return trim(say(text, speed))
+    a = say(LEAD + text, speed * .95); n, s, e = max(g for g in gaps(a) if .9 * SR < g[1] < 2 * SR); assert n >= 20, (text, n) # a little slower, because the model hurries what follows
+    return trim(a[(s + e) // 2:])
 def line(k, text):
     parts = []
     for i, part in enumerate(text.split(' | ')):
