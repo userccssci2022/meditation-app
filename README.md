@@ -73,7 +73,7 @@ node tests/cover.js                  # every button on Today, at four sizes and 
 node tests/shots.js <outdir> dark 375 667
 ```
 
-All but the first need Playwright with Chromium.
+All but the first need Playwright with Chromium. GitHub runs the timing, screen, layout and offline tests on every pull request and on `main`; the ones that measure sound are left to run by hand.
 
 ## Care
 

@@ -85,6 +85,9 @@ export function breathAt(phases, cycle, t) {
   for (let i = 0; i < phases.length; i++) { const [k, d, to] = phases[i]; if (u < d || i === phases.length - 1) { const x = Math.min(1, u / d), e = .5 - .5 * Math.cos(Math.PI * x); return { i, kind: k, left: d - u, dur: d, x, v: from + (to - from) * e, cycle: n, key: n * phases.length + i }; } u -= d; from = to; }
 }
 
+/** Sitting and resting, with the time to settle before them, go on by themselves when the page is frozen. */
+export const goesOn = (plan, s) => !!s && ['sit', 'rest'].includes(plan.stages[s.stage].t);
+
 export class Engine {
   /** hooks: step(step, why), event(ev, step, late), sync(), done(credit), away(seconds) ; clock: () => ms */
   constructor(plan, hooks, clock = () => Date.now()) { this.plan = plan; this.h = hooks; this.clock = clock; this.state = 'idle'; this.idx = -1; this.credit = { stretch: 0, breath: 0, sit: 0, rest: 0 }; }
@@ -95,13 +98,13 @@ export class Engine {
   find(p) { const s = this.plan.steps; let i = s.length - 1; while (i > 0 && s[i].t0 > p + 1e-6) i--; return i; }
   enter(p, why) {
     this.idx = this.find(p); const s = this.step, u = p - s.t0; this.fired = s.events.findIndex((e) => e.at >= u - (why === 'natural' || why === 'start' ? 1 : .05)); if (this.fired < 0) this.fired = s.events.length;
-    this.h.step?.(s, why); this.h.sync?.();
+    this.h.step?.(s, why); this.h.sync?.(why);
   }
   tick() {
     if (this.state !== 'running') return; const now = this.clock(), gap = (now - this.tickAt) / 1000; this.tickAt = now;
     if (gap < -1) { this.base = now - this.last * 1000; this.h.sync?.(); return; } // the device clock was set back: carry on from the last position
     // The page was frozen (locked screen, app switched). Sitting time still counts; a stretch or breath cannot be followed, so wait there.
-    if (gap > 6 && this.step && !['sit', 'rest'].includes(this.step.type)) { this.held = this.last; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
+    if (gap > 6 && this.step && !goesOn(this.plan, this.step)) { this.held = this.last; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
     let p = this.pos();
     while (true) {
       const s = this.step, end = s.t0 + s.dur, q = Math.min(p, end), key = this.plan.stages[s.stage].t;
@@ -110,7 +113,7 @@ export class Engine {
       if (p < end - 1e-6) break;
       if (this.idx === this.plan.steps.length - 1) { this.finish(); return; }
       this.enter(end, 'natural');
-      if (gap > 6 && !['sit', 'rest'].includes(this.step.type)) { this.held = end; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
+      if (gap > 6 && !goesOn(this.plan, this.step)) { this.held = end; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
     }
   }
   finish() { this.held = this.total; this.state = 'done'; this.h.sync?.(); this.h.done?.(this.credit); }

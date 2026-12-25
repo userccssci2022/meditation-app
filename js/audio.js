@@ -1,5 +1,5 @@
 // Sound engine. Everything runs through one AudioContext:
-//   ambience layers → drift → ambience bus → duck ┐
+//   ambience layers → drift → ambience bus → duck → under ┐
 //   voice bus ─────────────────────────────────────┼→ master → limiter → out
 //   bells & breath cues ───────────────────────────┘
 // Recorded layers are never simply looped. Each has several half-minute chapters that play in a shuffled order, each entered at
@@ -33,10 +33,10 @@ function build() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   ctx = new AC({ latencyHint: 'playback' });
   const n = (v = 1) => { const x = ctx.createGain(); x.gain.value = v; return x; };
-  g = { master: n(S.settings.master), amb: n(1), duck: n(1), voice: n(1), bell: n(1), send: n(1), sleep: n(1), limiter: ctx.createDynamicsCompressor() };
+  g = { master: n(S.settings.master), amb: n(1), duck: n(1), under: n(1), voice: n(1), bell: n(1), send: n(1), sleep: n(1), limiter: ctx.createDynamicsCompressor() };
   Object.assign(g.limiter.threshold, { value: -8 }); g.limiter.knee.value = 6; g.limiter.ratio.value = 12; g.limiter.attack.value = .004; g.limiter.release.value = .22;
   const rev = ctx.createConvolver(); rev.buffer = impulse(3.4); const revOut = n(.5);
-  g.amb.connect(g.duck); g.duck.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
+  g.amb.connect(g.duck); g.duck.connect(g.under); g.under.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
   g.send.connect(rev); rev.connect(revOut); revOut.connect(g.duck);
   g.master.connect(g.limiter); g.limiter.connect(ctx.destination);
   ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
@@ -259,9 +259,29 @@ export async function say(text, { force = false } = {}) {
   const u = new SpeechSynthesisUtterance(plain(text)); const vs = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en')); u.voice = vs.find((v) => /(Ava|Samantha|Serena|Zoe|Allison|Susan)/.test(v.name) && /premium|enhanced/i.test(v.name + v.voiceURI)) || vs.find((v) => /Samantha|Serena|Karen/.test(v.name)) || vs[0] || null;
   u.lang = u.voice?.lang || 'en-US'; u.rate = .86; u.pitch = .96; u.volume = S.settings.voiceVol; duck(true); u.onend = u.onerror = () => { if (current === token) { current = null; duck(false); } }; token.tts = true; speechSynthesis.speak(u);
 }
+/** Guidance for a sitting is written on the audio clock, like its bells, so it is still heard when the page is put to sleep.
+ *  Returns {ok}: true once the line is in place. If it never is (no recording, not saved yet), the caller says it on time instead. */
+const queued = new Set();
+export function queueVoice(text, delay) {
+  const q = { ok: false, off: false }, c = ctx, h = hash(text); queued.add(q); if (!c) return q; const at = c.currentTime + delay;
+  (async () => {
+    for (const d of new Set([vdir(), vdir() && 'voice'])) if (d && index[d][h]) {
+      let b; try { b = await load(`${d}/${h}.mp3`); } catch { continue; }
+      if (q.off || c !== ctx || c.currentTime > at + .3) return;
+      const t = Math.max(at, c.currentTime + .02), s = c.createBufferSource(), a = c.createGain(), sd = c.createGain(), p = g.under.gain; s.buffer = b; a.gain.value = Math.pow(S.settings.voiceVol, 1.4) * 1.9; sd.gain.value = .05; s.connect(a); a.connect(g.voice); a.connect(sd); sd.connect(g.send);
+      p.setTargetAtTime(.42, t, .16); p.setTargetAtTime(1, t + b.duration, .6); s.onended = () => queued.delete(q); s.start(t); q.src = s; q.gain = a; q.t = t; q.end = t + b.duration; q.ok = true; return;
+    }
+  })();
+  return q;
+}
+export const midLine = () => !!ctx && [...queued].some((q) => q.ok && ctx.currentTime >= q.t && ctx.currentTime < q.end);
+export function clearVoice() {
+  if (!queued.size) return; const now = ctx?.currentTime || 0; queued.forEach((q) => { q.off = true; if (q.src) { q.gain.gain.setTargetAtTime(0, now, .04); try { q.src.stop(now + .25); } catch {} } }); queued.clear();
+  if (g) { const p = g.under.gain; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(1, now, .6); }
+}
 export function hush(quick) {
   if (!current) return; const c = current; current = null;
   if (c.src) { const now = ctx.currentTime; c.gain.gain.setTargetAtTime(0, now, .04); try { c.src.stop(now + .25); } catch {} } if (c.tts) speechSynthesis.cancel(); if (!quick) duck(false);
 }
-export const setVoiceVol = (v) => { if (current?.gain) current.gain.gain.setTargetAtTime(Math.pow(v, 1.4) * 1.9, ctx.currentTime, .05); };
+export const setVoiceVol = (v) => { queued.forEach((q) => q.gain?.gain.setTargetAtTime(Math.pow(v, 1.4) * 1.9, ctx.currentTime, .05)); if (current?.gain) current.gain.gain.setTargetAtTime(Math.pow(v, 1.4) * 1.9, ctx.currentTime, .05); };
 export const isSpeaking = () => !!current;
