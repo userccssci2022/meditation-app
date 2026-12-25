@@ -6,7 +6,7 @@ import { clear as clearDiary } from './diary.js';
 const KEY = 'still.v2';
 export const DRIFTS = [0, 10, 20, 30, 45, 60]; // minutes that the sound goes on after a bedtime sitting, fading
 export const DEFAULTS = {
-  settings: { theme: 'sage', look: 'auto', voice: true, voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, drift: 20, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all' },
+  settings: { theme: 'sage', look: 'auto', voice: true, voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, drift: 20, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all', health: false },
   shape: {}, mix: {}, mixes: [], routines: [], flows: [], sits: [], favs: [], hist: [],
   sit: { kind: 'mindful', min: 10, bell: 0, prep: 10 }, breath: { pattern: 'gentle', min: 3 }, custom: { i: 4, h1: 0, o: 6, h2: 0 }, seen: {}, turns: {}, prog: { active: '', paused: false, at: {} }
 };
@@ -28,7 +28,7 @@ function tidy(o) {
   const sit = (x) => own(MEDITATIONS, x.kind) && mins(x), breath = (x) => (x.pattern === 'custom' || own(PATTERNS, x.pattern)) && mins(x), move = (x) => own(EX, x.ex) && within(x.sec, 1, 3600);
   const STAGE = { stretch: (s) => mins(s) && (!s.ex || (Array.isArray(s.ex) && s.ex.length && s.ex.every((x) => own(EX, x)))), breath, sit, rest: mins }, stage = (s) => { optional(s, 'bell', bell); optional(s, 'turn', (v) => Number.isInteger(v) && v >= 0); optional(s, 'custom', obj); if (s.custom) counts(s.custom); return own(STAGE, s.t) && STAGE[s.t](s); };
   for (const k in DEFAULTS) if (obj(DEFAULTS[k]) && !obj(o[k])) { o[k] = clone(DEFAULTS[k]); lost++; } for (const k in DEFAULTS.settings) if (!fits(k, o.settings[k])) { o.settings[k] = DEFAULTS.settings[k]; lost++; }
-  o.hist = keep(o.hist, (h) => within(h.t, 1, 8e15) && within(h.sec, 1, 86400)); for (const h of o.hist) { label(h, 'Practice'); if (!obj(h.by)) h.by = {}; prune(h.by, (k, v) => within(v, 0, 86400)); for (const k of ['areas', 'routines', 'kinds']) optional(h, k, (l) => Array.isArray(l) && l.every(word)); optional(h, 'felt', (v) => [-1, 0, 1].includes(v)); }
+  o.hist = keep(o.hist, (h) => within(h.t, 1, 8e15) && within(h.sec, 1, 86400)); for (const h of o.hist) { label(h, 'Practice'); if (!obj(h.by)) h.by = {}; prune(h.by, (k, v) => within(v, 0, 86400)); for (const k of ['areas', 'routines', 'kinds']) optional(h, k, (l) => Array.isArray(l) && l.every(word)); optional(h, 'felt', (v) => [-1, 0, 1].includes(v)); optional(h, 'sent', (v) => v === true); }
   o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); label(r, 'My routine'); optional(r, 'trans', pause); optional(r, 'prep', pause); return r.items.length || n === 0; });
   o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); label(f, 'My session'); mix(f); optional(f, 'sleep', (v) => typeof v === 'boolean'); return f.stages.length; });
   o.sits = keep(o.sits, (p) => { label(p, 'My preset'); mix(p); optional(p, 'bell', bell); optional(p, 'prep', pause); return sit(p); }); o.mixes = keep(o.mixes, (m) => { label(m, 'My mix'); if (obj(m.shape)) shape(m.shape); else delete m.shape; return obj(m.layers) && Object.keys(layers(m.layers)).length; });

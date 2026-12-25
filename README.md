@@ -7,6 +7,7 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
 - **Programmes**: five optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down, a week of kindness). A missed day waits for you
 - **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
+- **Apple Health**: off until chosen; a button after a session hands its times to a shortcut on the iPhone, which adds Mindful Minutes
 - **Meditate**: mindfulness, body scan, morning, evening, stress release, loving-kindness, walking and silent, from 1 minute up. Each guided kind has three scripts that take turns
 - **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
 - **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
@@ -57,6 +58,7 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/data/scripts.js` | the spoken meditations. A bar between spaces inside a line is a long pause |
 | `js/data/programmes.js`, `js/suggest.js` | the courses, and how Today picks a session |
 | `js/remind.js` | the calendar event behind Settings → Reminder |
+| `js/health.js` | the link that hands a session to the Apple Health shortcut, behind Settings → Apple Health |
 | `js/engine.js` | turns a session into timed steps, driven by the clock |
 | `js/audio.js`, `js/sleep.js` | sound layers, bells, voice, interruption recovery; the sleep timer and the fade at bedtime |
 | `js/media.js` | what the lock screen shows and does |

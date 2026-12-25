@@ -3,7 +3,7 @@ import assert from 'node:assert'; import fs from 'node:fs';
 import { EXERCISES, EX, ROUTINES } from '../js/data/exercises.js'; import { POSES } from '../js/data/poses.js';
 import { SCRIPTS, plain } from '../js/data/scripts.js';
 import { MEDITATIONS, PATTERNS, FLOWS, MIXES, SOUNDS, PHRASES, customPhases } from '../js/data/sessions.js';
-import { PROGRAMMES } from '../js/data/programmes.js'; import { calendarFile, firstTime } from '../js/remind.js'; import { suggest, helped, areasOf, NEEDS, TIMES } from '../js/suggest.js'; import { S, month, week, dayKey } from '../js/store.js';
+import { PROGRAMMES } from '../js/data/programmes.js'; import { calendarFile, firstTime } from '../js/remind.js'; import { SHORTCUT, counts, lines, link } from '../js/health.js'; import { suggest, helped, areasOf, NEEDS, TIMES } from '../js/suggest.js'; import { S, month, week, dayKey } from '../js/store.js';
 import { compile, Engine, fitRoutine, routineSeconds, breathAt, sitEvents, planLines } from '../js/engine.js'; import { hash } from '../js/hash.js';
 const idx = JSON.parse(fs.readFileSync(new URL('../audio/voice/index.json', import.meta.url))), len = (t) => { assert(idx[hash(t)], 'no clip: ' + t); return idx[hash(t)]; };
 let n = 0; const test = (name, f) => { f(); n++; console.log('ok', name); };
@@ -69,6 +69,11 @@ test('a month and a week: every day once, in its place, with its minutes', () =>
   const now = new Date(), at = (m, d, h) => new Date(now.getFullYear(), now.getMonth() + m, d, h, 59).getTime(); S.hist = [[-1, 1, 0], [-1, 1, 23], [-1, 28, 12], [-2, 28, 23]].map(([m, d, h]) => ({ t: at(m, d, h), sec: 300 }));
   for (let o = -30; o <= 0; o++) { const m = month(o), f = new Date(now.getFullYear(), now.getMonth() + o, 1); assert.equal(m.days.length, new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate()); assert.equal((m.lead + 1) % 7, f.getDay()); assert.equal(new Set(m.days.map((d) => d.key)).size, m.days.length); assert(m.days.every((d, i) => d.date.getDate() === i + 1 && d.date.getMonth() === f.getMonth())); }
   assert.deepEqual(month(-1).days.filter((d) => d.n).map((d) => [d.date.getDate(), d.n, d.sec]), [[1, 2, 600], [28, 1, 300]]); const t = month().days; assert.equal(t.filter((d) => d.today).length, 1); assert.equal(t.filter((d) => d.ahead).length, t.length - now.getDate()); for (const o of [0, -1, -60]) { const w = week(o); assert.equal(w.length, 7); assert.equal(w[0].date.getDay(), 1); assert.equal(w.some((d) => d.key === dayKey(now)), o === 0); } S.hist = [];
+});
+test('health: only the calm part, counted back from the end, in a link that Shortcuts can read', () => {
+  const t = new Date(2026, 11, 26, 0, 5, 9).getTime(), h = { t, sec: 900, by: { stretch: 300, breath: 60, sit: 480, rest: 60 } }; assert.equal(lines(h), '2026-12-25 23:55:09\n2026-12-26 00:05:09');
+  const u = new URL(link(h)); assert.equal(u.protocol, 'shortcuts:'); assert(!link(h).includes('+')); assert.equal(u.searchParams.get('name'), SHORTCUT); assert.equal(u.searchParams.get('input'), 'text'); assert.equal(u.searchParams.get('text'), lines(h));
+  assert(!counts({ t, sec: 900, by: { stretch: 900 } })); assert(!counts({ t, sec: 50, by: { sit: 50 } })); assert(!counts(undefined)); assert(counts(h));
 });
 test('reminder: the next right day, a valid event, the same hour all year', () => {
   const fri = new Date(2026, 11, 25, 20, 0).getTime(), day = (t, d, n) => { const x = firstTime(t, d, n); return [x.getDate(), x.getHours(), x.getMinutes()].join(); };
