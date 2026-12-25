@@ -20,7 +20,7 @@ function tidy(o) {
   o.hist = keep(o.hist, (h) => num(h.t) && num(h.sec)); for (const h of o.hist) { if (!obj(h.by)) h.by = {}; if (![-1, 0, 1].includes(h.felt)) delete h.felt; }
   if (!isTime(o.settings.remindAt)) o.settings.remindAt = DEFAULTS.settings.remindAt; if (!DAYS.some((d) => d[0] === o.settings.remindDays)) o.settings.remindDays = 'all'; if (!DRIFTS.includes(o.settings.drift)) o.settings.drift = DEFAULTS.settings.drift;
   o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); return r.items.length || n === 0; });
-  o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); if (obj(f.mix)) layers(f.mix); else delete f.mix; return f.stages.length; });
+  o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); if (obj(f.mix)) layers(f.mix); else delete f.mix; if (typeof f.sleep !== 'boolean') delete f.sleep; return f.stages.length; });
   o.sits = keep(o.sits, (p) => { if (obj(p.mix)) layers(p.mix); else delete p.mix; return sit(p); }); o.mixes = keep(o.mixes, (m) => obj(m.layers) && Object.keys(layers(m.layers)).length);
   layers(o.mix); if (!sit(o.sit)) { o.sit = clone(DEFAULTS.sit); lost++; } if (!breath(o.breath)) { o.breath = clone(DEFAULTS.breath); lost++; }
   return lost;
@@ -66,9 +66,15 @@ export const toggleFav = (id) => { S.favs = isFav(id) ? S.favs.filter((x) => x !
 
 // ---- activity
 export const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-export function week(offset = 0) { // Monday first
-  const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
-  return [...Array(7)].map((_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); const k = dayKey(x); const hs = S.hist.filter((h) => dayKey(h.t) === k); return { date: x, key: k, today: k === dayKey(Date.now()), sec: hs.reduce((a, h) => a + h.sec, 0), n: hs.length }; });
+export function byDay() { const m = {}; for (const h of S.hist) { const d = (m[dayKey(h.t)] ||= { sec: 0, n: 0 }); d.sec += h.sec; d.n++; } return m; }
+export function week(offset = 0, days = byDay()) { // Monday first
+  const d = new Date(), now = dayKey(d); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
+  return [...Array(7)].map((_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); const k = dayKey(x); return { date: x, key: k, today: k === now, sec: 0, n: 0, ...days[k] }; });
+}
+/** One month, `offset` months from this one: its days, and how many places are empty before the first. */
+export function month(offset = 0, days = byDay()) {
+  const now = new Date(), first = new Date(now.getFullYear(), now.getMonth() + offset, 1, 12), today = dayKey(now), len = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return { first, lead: (first.getDay() + 6) % 7, days: [...Array(len)].map((_, i) => { const date = new Date(first); date.setDate(i + 1); const key = dayKey(date); return { date, key, today: key === today, ahead: date > now && key !== today, sec: 0, n: 0, ...days[key] }; }) };
 }
 export function streak() {
   const days = new Set(S.hist.map((h) => dayKey(h.t))); const d = new Date(); d.setHours(12); let n = 0;

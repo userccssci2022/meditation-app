@@ -5,6 +5,8 @@ export const MEDITATIONS = {
   morning: { name: 'Morning light', line: 'Wake up without rushing', scene: 'morning', about: 'A clear, upright sitting to set the tone for the day.' },
   evening: { name: 'Evening quiet', line: 'Put the day down', scene: 'night', sleep: true, about: 'A slow, heavy practice for the end of the day. No bell at the end, so you can drift off.' },
   stress: { name: 'Stress release', line: 'Unclench, one breath at a time', scene: 'reeds', about: 'Tension and release, grounding, and long breaths out. Useful when the day has wound you up.' },
+  kindness: { name: 'Loving-kindness', line: 'Good wishes, for others and for you', scene: 'evening', about: 'Quiet good wishes, for someone dear, for yourself, and for everyone else.' },
+  walk: { name: 'Walking', line: 'Slow steps, there and back', scene: 'day', walk: true, ready: 'Find a clear path, ten steps or longer. You can lock the phone and put it in a pocket.', about: 'Slow steps on a short path, eyes open. Lock the phone, pocket it, and follow the voice.' },
   silent: { name: 'Silent sitting', line: 'Only the bell, and the room', scene: 'stone', about: 'No words. A bell to begin, a bell to end, and interval bells if you want them.' },
   rest: { name: 'Relaxation', line: 'Lie back and let go', scene: 'night', hidden: true, about: 'A short rest to finish.' }
 };
@@ -43,11 +45,11 @@ export const FLOWS = [
   { id: 'f-morning', name: 'Slow start', line: 'Wake the body, then the mind', scene: 'morning', mix: { forest: .4, stream: .25 }, stages: [{ t: 'stretch', min: 6, routine: 'morning' }, { t: 'breath', min: 2, pattern: 'equal' }, { t: 'sit', min: 5, kind: 'morning' }] },
   { id: 'f-midday', name: 'Desk to calm', line: 'A pause in the middle of things', scene: 'reeds', mix: { rain: .35, pads: .2 }, stages: [{ t: 'stretch', min: 5, routine: 'desk' }, { t: 'breath', min: 3, pattern: 'gentle' }] },
   { id: 'f-evening', name: 'The long exhale', line: 'Stretch, breathe, sit, rest', scene: 'evening', mix: { ocean: .4, pads: .22 }, stages: [{ t: 'stretch', min: 8, routine: 'full' }, { t: 'breath', min: 3, pattern: 'extended' }, { t: 'sit', min: 10, kind: 'mindful' }, { t: 'rest', min: 2 }] },
-  { id: 'f-night', name: 'Before bed', line: 'Close to the floor, close to sleep', scene: 'night', mix: { rain: .35, brown: .2 }, stages: [{ t: 'stretch', min: 8, routine: 'sleep' }, { t: 'breath', min: 3, pattern: 'gentle' }, { t: 'sit', min: 5, kind: 'evening' }] }
+  { id: 'f-night', name: 'Before bed', line: 'Close to the floor, close to sleep', scene: 'night', sleep: true, mix: { rain: .35, brown: .2 }, stages: [{ t: 'stretch', min: 8, routine: 'sleep' }, { t: 'breath', min: 3, pattern: 'gentle' }, { t: 'sit', min: 5, kind: 'evening' }] }
 ];
 
 export const PHRASES = {
   right: 'Right side.', left: 'Left side.', switch: 'Now the other side.', release: 'And gently release.', easy: 'Ease in slowly.', softly: 'Keep breathing softly.', less: 'A mild stretch is enough.',
-  toStretch: 'Now, some gentle stretching.', toBreath: 'Now, let us breathe together.', toSit: 'Now, find your seat, and settle.', toRest: 'Now, lie back, and rest.',
+  toStretch: 'Now, some gentle stretching.', toBreath: 'Now, let us breathe together.', toSit: 'Now, find your seat, and settle.', toWalk: 'Now, stand up, and find a little room to walk.', toRest: 'Now, lie back, and rest.',
   begin: 'Let us begin.', done: 'Your session is complete. Take your time.', in: 'Breathe in.', out: 'Breathe out.', hold: 'Hold softly.', sip: 'A little more.', restb: 'Rest.', follow: 'Follow the shape. Breathe only as deeply as is comfortable.', settle: 'Settle in.', sample: 'Let your shoulders soften, and your breath slow down.'
 };

@@ -4,7 +4,7 @@ import { EX } from './data/exercises.js';
 import { SCRIPTS } from './data/scripts.js';
 import { MEDITATIONS, PATTERNS, PHRASES as P, customPhases } from './data/sessions.js';
 
-const SWITCH = 5, LINK = 9;
+const SWITCH = 5, LINK = 9, STAND = 20; // seconds to change sides, to change position, and to stand up and find room to walk
 export const STAGE_NAMES = { stretch: 'Stretch', breath: 'Breathe', sit: 'Meditate', rest: 'Rest' };
 
 /** Scale (and if necessary trim or repeat) a routine so it fills exactly `total` seconds, gaps included. */
@@ -23,26 +23,28 @@ export const routineSeconds = (items, trans = 7) => items.reduce((a, i, n) => a 
 
 /** Quiet kept between two spoken lines, in seconds: [opening, body, before the closing words and between them]. Longer sittings breathe more. */
 const QUIET = [[5, 13, 7], [7, 20, 9], [8, 32, 10], [9, 45, 12]];
-/** The words of one sitting. `turn` picks the script; lines are left out before the quiet between them gets shorter than QUIET. */
-export function sitEvents(kind, total, len, { voice = true, turn = 0 } = {}) {
+/** The words of one sitting. `turn` picks the script; lines are left out before the quiet between them gets shorter than QUIET. `drift`: nobody is called back at the end. */
+export function sitEvents(kind, total, len, { voice = true, turn = 0, drift = false } = {}) {
   const all = SCRIPTS[kind] || []; if (!voice || !all.length) return [];
   const M = all[turn % all.length], lvl = total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, [qo, qm, qc] = QUIET[lvl - 1], pick = (l) => l.filter((x) => x[0] <= lvl), ev = [];
   let t = 3; for (const [, s] of pick(M.open)) { ev.push({ at: t, say: s }); t += len(s) + qo; }
-  const close = pick(M.close), tail = []; let e = total - 6; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= qc; }
-  const a = t + (qm - qo) / 2, b = tail[0].at - qm; let mid = pick(M.mid).map(([p, f, s]) => ({ p, f, say: s, l: len(s) }));
+  const close = drift ? [] : pick(M.close), tail = []; let e = total - 6; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= qc; }
+  const a = t + (qm - qo) / 2, b = tail.length ? tail[0].at - qm : e; let mid = pick(M.mid).map(([p, f, s]) => ({ p, f, say: s, l: len(s) }));
   const need = () => mid.reduce((n, x) => n + x.l + qm, -qm); while (mid.length && need() > b - a) { const low = Math.max(...mid.map((x) => x.p)), c = mid.filter((x) => x.p === low); mid.splice(mid.indexOf(c[c.length >> 1]), 1); }
   let free = a; for (const x of mid) { x.at = Math.max(free, a + (b - a) * x.f); free = x.at + x.l + qm; }
   let lim = b; for (const x of [...mid].reverse()) { x.at = Math.min(x.at, lim - x.l); lim = x.at - qm; }
   ev.push(...mid.map(({ at, say }) => ({ at, say }))); const end = ev.length ? ev.at(-1).at + len(ev.at(-1).say) : 0; return ev.concat(tail.filter((x) => x.at > end + 3)); // a very short sitting keeps only the closing words that fit
 }
 
-/** o: {prep, trans, voice, len(text) → seconds}. The plan also says how it ends: `asleep` lets you drift off, without a bell; `unsaid` has had no closing words. */
+/** Bedtime sessions end without a bell: Evening quiet by itself, others when `sleep` says so. */
+export const endsAsleep = (session) => session.sleep ?? !!MEDITATIONS[session.stages.at(-1)?.kind]?.sleep;
+/** o: {prep, trans, voice, len(text) → seconds}. The plan also says how it ends: `asleep` lets you drift off; `unsaid` has had no closing words. */
 export function compile(session, o = {}) {
-  const { prep = 8, trans = 7, len = (t) => t.length * .075 } = o, steps = []; const push = (s) => steps.push({ events: [], ...s });
+  const { prep = 8, trans = 7, len = (t) => t.length * .075 } = o, asleep = endsAsleep(session), steps = []; const push = (s) => steps.push({ events: [], ...s });
   const seq = (ev, t, list) => { for (const s of list) { ev.push({ at: t, say: s }); t += len(s) + .45; } return t; };
   session.stages.forEach((st, si) => {
-    const first = si === 0, type = st.t;
-    const lead = first ? Math.max(prep, st.lead || 0) : LINK, toLine = { stretch: P.toStretch, breath: P.toBreath, sit: P.toSit, rest: P.toRest }[type];
+    const first = si === 0, type = st.t, walk = MEDITATIONS[st.kind]?.walk;
+    const lead = first ? Math.max(prep, st.lead || 0) : walk ? STAND : LINK, toLine = { stretch: P.toStretch, breath: P.toBreath, sit: walk ? P.toWalk : P.toSit, rest: P.toRest }[type];
     const start = { type: 'lead', stage: si, dur: lead, first, kind: type, events: [] };
     let t = .5; if (!first) t = seq(start.events, .8, [toLine]);
     if (type === 'stretch') {
@@ -70,13 +72,13 @@ export function compile(session, o = {}) {
       push({ type: 'breath', stage: si, dur: Math.max(cyc, Math.round(st.sec / cyc) * cyc), asked: st.sec, phases: ph, cycle: cyc, pattern: st.pattern });
     } else {
       if (lead > 0) push(start);
-      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
+      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn, drift: asleep && si === session.stages.length - 1 && !MEDITATIONS[kind].sleep }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
       if (st.bell) for (let b = st.bell * 60; b < st.sec - 5; b += st.bell * 60) bells.push({ at: b, bell: 'interval' });
       push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells });
     }
   });
   let t = 0; steps.forEach((s, i) => { s.i = i; s.t0 = t; t += s.dur; });
-  const last = session.stages.at(-1); return { ...session, steps, total: t, asleep: last?.t === 'sit' && !!MEDITATIONS[last.kind].sleep, unsaid: ['stretch', 'breath'].includes(last?.t) };
+  return { ...session, steps, total: t, asleep, unsaid: !asleep && ['stretch', 'breath'].includes(session.stages.at(-1)?.t) };
 }
 
 /** Where a breath is at `t` seconds: phase, time left in it, fullness 0..1, cycle count. */

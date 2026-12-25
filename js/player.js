@@ -56,7 +56,7 @@ class Player {
     requestAnimationFrame(() => requestAnimationFrame(() => this.el.classList.add('on'))); this.lastBack = document.activeElement;
     this.eng = new Engine(plan, { step: (s, why) => this.step(s, why), event: (e, s) => this.event(e, s), sync: (why) => this.sync(why), done: (c) => this.done(c), away: () => { this.paint(); this.caption('Waiting for you', 'Paused while the screen was away.'); } });
     A.preload(this.lines.slice(0, 6)); if (credit) Object.assign(this.eng.credit, credit); this.eng.start(at); this.tick = setInterval(() => this.beat(), 200); this.raf = requestAnimationFrame((t) => this.frame(t));
-    this.wake(); this.vis = () => { if (!document.hidden) { this.wake(); this.beat(); this.greet(); } else this.snap(); if (this.plan.stages[this.eng.step?.stage]?.t === 'breath' && this.eng.state === 'running' && this.speaks()) this.sync('keep'); }; document.addEventListener('visibilitychange', this.vis); addEventListener('pagehide', this.hide = () => this.snap());
+    this.vis = () => { if (!document.hidden) { this.wake(); this.beat(); this.greet(); } else this.snap(); if (this.plan.stages[this.eng.step?.stage]?.t === 'breath' && this.eng.state === 'running' && this.speaks()) this.sync('keep'); }; document.addEventListener('visibilitychange', this.vis); addEventListener('pagehide', this.hide = () => this.snap());
     this.offStatus = A.onStatus((s, id) => { if (s === 'blocked') $('.restore', this.el).hidden = false; if (s === 'running') { $('.restore', this.el).hidden = true; if (this.slip() > .2) this.sync(); this.payOwed(); } if (s === 'missing') toast('That sound has not been saved for offline use yet.'); });
     this.key = (e) => { if (e.target.closest('input') || $('.sheet')) return; if (e.key === ' ') { e.preventDefault(); if (!e.target.closest('button')) this.toggle(); else e.target.click(); } if (e.key === 'ArrowRight') this.eng.next(); if (e.key === 'ArrowLeft') this.eng.prev(); if (e.key === 'Escape') this.leave(); }; document.addEventListener('keydown', this.key);
     this.media();
@@ -85,7 +85,7 @@ class Player {
     this.stepAt = performance.now(); this.instr = -1; if (why === 'skip' || why === 'seek') A.hush();
     const mode = ['lead', 'gap', 'switch', 'move'].includes(s.type) && (s.type !== 'lead' || s.kind === 'stretch') ? 'move' : s.type === 'breath' || (s.type === 'lead' && s.kind === 'breath') ? 'breath' : 'sit'; const st = $('.stage', this.el);
     const sk = mode === 'sit' ? this.sceneOf(s) : ''; const key = mode + sk; if (this.key0 !== key) { this.key0 = key; this.build(mode, sk, st); }
-    this.mode = mode; this.el.dataset.mode = mode; this.el.classList.toggle('onnight', mode === 'sit' && skyIsDark(sk)); this.touch();
+    this.mode = mode; if (this.walking()) this.wakeOff(); else this.wake(); this.el.dataset.mode = mode; this.el.classList.toggle('onnight', mode === 'sit' && skyIsDark(sk)); this.touch();
     this['set_' + mode](s); this.paint(); this.snap(); const at = this.eng?.idx ?? 0, up = this.plan.steps.slice(at, at + 5).flatMap((x) => x.events.filter((e) => e.say).map((e) => e.say)); A.preload(up.slice(0, 12));
   }
   sceneOf(s) { if (s.scene) return s.scene; const st = this.plan.stages[s.stage]; return MEDITATIONS[st.t === 'rest' ? 'rest' : st.kind || 'mindful'].scene; }
@@ -110,7 +110,7 @@ class Player {
   }
   fade(el, t) { if (!el || el.dataset.t === t) return; el.dataset.t = t; if (!el.textContent || calm()) { el.textContent = t; return; } el.style.opacity = 0; clearTimeout(el._f); el._f = setTimeout(() => { el.textContent = t; el.style.opacity = 1; }, 260); }
   set_breath(s) { const st = this.plan.stages[s.stage], p = PATTERNS[st.pattern]; this.bkey = -1; this.nextCue = -1; $('.foot', this.box).textContent = ''; if (s.type === 'lead') { $('h1', this.box).textContent = 'Settle in'; $('.live', this.el).textContent = 'Breathing. Settle in.'; this.flower.set(0, null, calm()); } this.pname = p?.name || 'Your pattern'; }
-  set_sit(s) { const st = this.plan.stages[s.stage], m = MEDITATIONS[st.t === 'rest' ? 'rest' : st.kind]; $('.over', this.box).textContent = m.name; $('.live', this.el).textContent = m.name; if (s.type === 'lead') this.caption('', s.first ? 'Get comfortable. The bell will ring when we begin.' : 'Let yourself settle.'); else if (!s.events.length) this.caption('', ''); }
+  set_sit(s) { const st = this.plan.stages[s.stage], m = MEDITATIONS[st.t === 'rest' ? 'rest' : st.kind]; $('.over', this.box).textContent = m.name; $('.live', this.el).textContent = m.name; if (s.type === 'lead') this.caption('', m.ready || (s.first ? 'Get comfortable. The bell will ring when we begin.' : 'Let yourself settle.')); else if (!s.events.length) this.caption('', ''); }
   caption(_, t, hold = 0) { if (this.mode !== 'sit') { if (this.mode === 'move') { this.fade($('.instr', this.box), t); this.instr = -2; } else $('.foot', this.box).textContent = t; return; } const c = $('.caption', this.box); this.fade(c, t); clearTimeout(this.capT); if (hold) this.capT = setTimeout(() => this.fade(c, ''), hold * 1000); }
 
   // ---- timed events
@@ -192,7 +192,8 @@ class Player {
     this.el.classList.remove('on'); $('#main').inert = false; $('#tabs').inert = false; this.lastBack?.focus?.({ preventScroll: true }); setTimeout(() => { this.el.remove(); }, 480); P = null; dispatchEvent(new Event('still:closed'));
   }
   // ---- device
-  async wake() { if (!S.settings.wake || this.lock || this.mode === 'end' || document.hidden) return; try { const l = await navigator.wakeLock.request('screen'); if (this.closed) { l.release(); return; } this.lock = l; l.addEventListener('release', () => { this.lock = null; }); } catch { if (!S.seen.wake) { S.seen.wake = 1; save(); toast('This device may let the screen sleep. Set Auto-Lock to Never for long sessions.'); } } }
+  walking() { return this.plan.stages[this.eng.step?.stage]?.kind === 'walk'; } // the phone is in a pocket, where a lit screen would only catch stray touches
+  async wake() { const no = () => this.closed || this.mode === 'end' || this.walking(); if (!S.settings.wake || this.lock || this.asking || document.hidden || no()) return; this.asking = true; try { const l = await navigator.wakeLock.request('screen'); if (no()) l.release(); else { this.lock = l; l.addEventListener('release', () => { this.lock = null; }); } } catch { if (!S.seen.wake) { S.seen.wake = 1; save(); toast('This device may let the screen sleep. Set Auto-Lock to Never for long sessions.'); } } this.asking = false; }
   wakeOff() { try { this.lock?.release(); } catch {} this.lock = null; }
   media() {
     const e = this.eng, is = (state) => P === this && e.state === state, skip = (k) => () => { if (P === this) e[k](); };

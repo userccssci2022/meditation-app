@@ -4,6 +4,9 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clock = (s) => { s = Math.max(0, Math.ceil(s - 1e-3)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const mins = (s) => { const m = Math.max(1, Math.round(s / 60)); return `${m} min`; };
+/** Dates and times the way this phone writes them, in English like everything else here. */
+const LANG = /^en\b/.test(navigator.language) ? navigator.language : 'en-GB';
+export const date = (t, o) => new Date(t).toLocaleDateString(LANG, o), time = (t) => new Date(t).toLocaleTimeString(LANG, { hour: 'numeric', minute: '2-digit' });
 export const secs = (s) => s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`;
 
 export const toggle = (act, on, label, note = '') => `<button class="row set" role="switch" aria-checked="${!!on}" data-a="${act}"><span><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span><i class="sw"></i></button>`;

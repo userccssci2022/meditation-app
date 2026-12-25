@@ -59,7 +59,7 @@ export const PROGRAMMES = [
       ['Upper back', 'When the upper back moves, the neck has less to do.', st(7, 'chair-cat', 'levator', 'wall-slide', 'doorway', 'scap-squeeze', 'chair-twist', 'arm-circles')],
       ['Keep two', 'Choose two moves from these ten days, and leave the rest. Two that you do will beat ten that you know.', st(6, 'shoulder-rolls', 'neck-side', 'chair-twist', 'clasp-back', 'chair-cat', 'chair-fold'), br(2)]
     ] },
-  { id: 'night', name: 'A softer landing', line: 'Seven evenings of winding down', scene: 'night', mix: { night: .3, pads: .2 },
+  { id: 'night', name: 'A softer landing', line: 'Seven evenings of winding down', scene: 'night', sleep: true, mix: { night: .3, pads: .2 },
     about: 'A week of slower evenings, each about ten to fifteen minutes. Do it close to bedtime, with the lights already low.',
     days: [
       ['Lower the lights', 'Dim the room before you begin. It tells the rest of the evening what is coming.', st(4, 'neck-turn', 'child', 'cat-cow', 'knees-chest'), si(5, 'evening', 0)],
