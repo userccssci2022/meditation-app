@@ -4,7 +4,7 @@ import { icon } from './scenes.js';
 import { place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
 import { guide, WORDS } from './guide.js';
-import { EX } from './data/exercises.js';
+import { EX, sideCue } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS } from './data/sessions.js';
 import { SCRIPTS, plain } from './data/scripts.js';
 import { compile, Engine, goesOn, breathAt, planLines, STAGE_NAMES } from './engine.js';
@@ -83,7 +83,7 @@ class Player {
     const b = this.box, e = EX[s.ex], live = s.type === 'move', side = s.type === 'switch' ? 1 : s.side || 0; if (!e) return;
     const f = $('.figbox', b); const fk = s.ex; if (this.figEx !== fk || !this.fig || this.fig.el !== f) { this.fig?.stop(); f.animate?.([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: calm() ? 0 : 500, easing: 'ease-out' }); this.fig = new Figure(f, s.ex, { mirror: side === 1 }); this.figEx = fk; b.classList.toggle('mat0', (this.fig.spec.props || []).some((p) => p[0] === 'topmat')); } this.fig.setMirror(side === 1);
     const n = this.fig.J.length - 1, eco = S.settings.battery; if (calm()) { this.fig.stop(); this.fig.frame(live && !e.flow ? n : n); } else if (live && !e.flow) { this.fig.play('hold', { fps: eco ? 20 : 36 }); if (eco) setTimeout(() => { if (this.fig?.mode === 'hold') this.fig.stop(); }, 3200); } else this.fig.play('demo', { fps: eco ? 20 : 36 });
-    const w = e.sides === 2 ? (side ? 'Left side' : 'Right side') : ''; $('.over', b).textContent = { lead: s.first ? 'Get ready' : 'Next, stretching', gap: 'Coming up', switch: 'Change sides', move: w || (e.flow ? 'Keep moving' : 'Hold') }[s.type]; $('h1', b).textContent = e.name; $('.live', this.el).textContent = `${$('.over', b).textContent}. ${e.name}`;
+    const w = e.sides === 2 ? sideCue(e, side) : ''; $('.over', b).textContent = { lead: s.first ? 'Get ready' : 'Next, stretching', gap: 'Coming up', switch: 'Change sides', move: w || (e.flow ? 'Keep moving' : 'Hold') }[s.type]; $('h1', b).textContent = e.name; $('.live', this.el).textContent = `${$('.over', b).textContent}. ${e.name}`;
     const nx = this.plan.steps.slice(s.i + 1).find((x) => x.type === 'move' && x.ex !== s.ex && x.stage === s.stage) , ns = !nx && this.plan.stages[s.stage + 1], nu = $('.nextup', b);
     nu.innerHTML = live || s.type === 'switch' ? (nx ? `<div class="mini"></div><span>Next<b>${esc(EX[nx.ex].name)}</b></span>` : ns ? `<span>Next<b>${STAGE_NAMES[ns.t]}</b></span>` : '<span>Last one</span>') : ''; if (nx && $('.mini', nu)) new Figure($('.mini', nu), nx.ex); this.instruct(s, 0, true);
   }
