@@ -209,7 +209,7 @@ function props(list, J) {
     if (n === 'stool') return `<g class="prop"><path d="M${x - 22} 193L${x - 27} ${G}M${x + 22} 193L${x + 27} ${G}" class="pl"/><rect x="${x - 29}" y="189" width="58" height="6.5" rx="3"/></g>`;
     if (n === 'wall') { const w = x || Math.max(J.hanN[0], J.hanF[0], J.wriN[0] + 3) + 1; return `<g class="prop"><rect x="${f1(w)}" y="18" width="9" height="${G - 18}" rx="2"/></g>`; }
     if (n === 'wallx') return `<g class="prop"><rect x="${x}" y="18" width="9" height="${G - 18}" rx="2"/></g>`;
-    if (n === 'behind') return `<g class="prop" opacity=".45"><rect x="${x}" y="18" width="${y}" height="${G - 18}" rx="3"/></g>`; // a wall on the figure's far side
+    if (n === 'behind') return `<g class="prop far"><rect x="${x}" y="8" width="${y}" height="${G - 8}" rx="2"/><path d="M${x} ${G - 5}h${y}"/></g>`; // a wall on the figure's far side
     if (n === 'counter') return `<g class="prop"><rect x="${x + 5}" y="${y}" width="34" height="${G - y}" rx="2"/><rect x="${x}" y="${y}" width="44" height="7" rx="3"/></g>`;
     if (n === 'step') return `<g class="prop"><rect x="${x}" y="${y}" width="52" height="${G - y}" rx="3"/></g>`;
     if (n === 'cushion') return `<g class="prop"><rect x="${x}" y="${y}" width="${q[3] || 40}" height="${q[4] || 12}" rx="${(q[4] || 12) / 2}"/></g>`;
