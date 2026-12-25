@@ -25,7 +25,7 @@ const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).t
 export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
 const setStatus = (s) => { if (s !== status) { status = s; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
-export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], mb: [...layers.values()].flatMap((l) => l.hold).concat([...buffers.values()], Object.values(noiseCache)).reduce((a, b) => a + b.length * b.numberOfChannels * 4 / 1048576, 0), queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
+export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], get mb() { return [...new Set([...layers.values()].flatMap((l) => [...l.hold, ...l.plan.map((p) => p[1].buffer)]).concat([...buffers.values()], Object.values(noiseCache)))].reduce((a, b) => a + (b ? b.length * b.numberOfChannels * 4 / 1048576 : 0), 0); }, queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
 export const context = () => ctx;
 export const tap = () => g?.limiter;
 
@@ -140,7 +140,7 @@ class Layer {
   track(n) { this.nodes.add(n); n.onended = () => { this.nodes.delete(n); try { n.disconnect(); } catch {} }; return n; }
   pump() {
     if (!this.ready || this.dead) return; const now = ctx.currentTime, hid = document.hidden, ahead = hid ? Math.max(now + FAR, sleepAt, until) : now + 32, near = now + (hid ? 240 : 32), life = this.form.life;
-    if (this.next < now - .2) this.next = now + .05;
+    if (this.next < now - .2) this.next = now + .05; this.plan = this.plan.filter((p) => p[0] > now - 60); // what has ended can go: a played recording is about 4 MB
     // slow, irregular swell so nothing sits perfectly still
     if (now > this.nextDrift) { const still = this.id === 'brown' || this.id === 'pink', k = life * (still ? .16 : .56); this.drift.gain.setTargetAtTime(rnd(1 - k, 1 + k * .28), now, 5); this.nextDrift = now + rnd(9, 20) * (1.4 - life * .8); }
     if (RECORDED[this.id]) while (this.next < ahead) this.passage();
@@ -158,7 +158,7 @@ class Layer {
     const [, xf, vary] = RECORDED[this.id], i = this.hold.length > 1 ? (this.pi = ((this.pi ?? 1) + 1) % 2) : 0, buf = this.hold[i], t = this.next, rate = rnd(1 - vary, 1 + vary), d = buf.duration / rate, seg = Math.min(d - .15, Math.max(xf * 2.4, d * rnd(.74, .97))), off = rnd(0, Math.max(0, d - seg - .1)) * rate;
     const s = this.track(ctx.createBufferSource()), a = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate;
     a.gain.setValueAtTime(0, t); a.gain.setValueCurveAtTime(UP, t, xf); a.gain.setValueCurveAtTime(DOWN, t + seg - xf, xf - .01);
-    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf; this.plan = this.plan.filter((p) => p[0] > ctx.currentTime - 60); this.plan.push([t, s]); if (!document.hidden) this.rotate();
+    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf; this.plan.push([t, s]); if (!document.hidden) this.rotate();
   }
   roll() { const s = this.track(ctx.createBufferSource()), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), t = this.next, r = rnd(.82, 1.04); s.buffer = this.hold[Math.floor(Math.random() * this.hold.length)]; s.playbackRate.value = r; a.gain.value = rnd(.45, 1); if (p.pan) p.pan.value = rnd(-.45, .45); s.connect(a); a.connect(p); p.connect(this.drift); s.start(t); this.plan.push([t, s]); this.next = t + s.buffer.duration / r + rnd(6, 46) * (1.7 - this.form.life * 1.4); if (!document.hidden) this.chapter().then((b) => { if (!this.dead) { this.hold.push(b); if (this.hold.length > 2) this.hold.shift(); } }).catch(() => {}); }
   strike(t) {
