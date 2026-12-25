@@ -17,14 +17,14 @@ const FAR = 45 * 60; // how much sound is queued before the screen locks, in cas
 const rnd = (a, b) => a + Math.random() * (b - a);
 const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-let ctx = null, g = null, wanted = false, status = 'idle';
+let ctx = null, g = null, wanted = false, status = 'idle', stale = false, mending = null; // stale: it stopped, and asking it to go on did not help
 const buffers = new Map(), loading = new Map(), layers = new Map();
 const listeners = new Set();
 const VOICES = { studio: 'voice', studio2: 'voice2' }, index = { voice: {}, voice2: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
 const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
 export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
-const setStatus = (s) => { if (s !== status) { status = s; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
+const setStatus = (s) => { if (s !== status) { status = s; if (s !== 'idle') stale = s === 'blocked'; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
 export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], get mb() { return [...new Set([...layers.values()].flatMap((l) => [...l.hold, ...l.plan.map((p) => p[1].buffer)]).concat([...buffers.values()], Object.values(noiseCache)))].reduce((a, b) => a + (b ? b.length * b.numberOfChannels * 4 / 1048576 : 0), 0); }, queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
 export const context = () => ctx;
 export const tap = () => g?.limiter;
@@ -52,7 +52,7 @@ function impulse(sec) {
 // ---- lifecycle and interruption recovery ---------------------------------
 export function unlock() { // call from a tap
   if (!ctx) build(); if (!ctx) return null;
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (stale) restore(); else if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
 let lastT = 0, stuck = 0;
@@ -62,14 +62,17 @@ setInterval(() => {
   else { stuck++; if (stuck === 1) ctx.resume().catch(() => {}); if (stuck >= 2) setStatus('blocked'); }
   lastT = ctx.currentTime;
 }, 900);
-export async function restore() { // after a call, Siri or another app took the audio session
+/** After a call, Siri or another app took the audio session, and only from a tap. */
+export const restore = () => mending ||= mend().finally(() => { mending = null; });
+export const mended = () => mending;
+async function mend() {
   if (!ctx) return unlock();
-  const t0 = ctx.currentTime; try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))]); } catch {}
-  await new Promise((r) => setTimeout(r, 160));
+  const t0 = ctx.currentTime, nap = (ms) => new Promise((r) => setTimeout(r, ms)), go = () => Promise.race([ctx.resume(), nap(500)]).catch(() => {}); // iOS may leave the question open for ever
+  await go(); await nap(160); if (!wanted) return ctx;
   if (ctx.state === 'running' && ctx.currentTime > t0) { setStatus('running'); keepAlive(true); return ctx; }
   const old = ctx, mix = Object.fromEntries([...layers].map(([k, l]) => [k, l.level])); layers.forEach((l) => l.kill()); layers.clear();
   try { old.onstatechange = null; old.close(); } catch {} note('sound made again');
-  const left = sleepAt ? sleepAt - t0 : 0, need = until - t0; build(); try { await ctx.resume(); } catch {} setMix(mix, 1); if (left > 0) sleepIn(left, sleepFade); reach(need); keepAlive(true); stuck = 0; return ctx;
+  const left = sleepAt ? sleepAt - t0 : 0, need = until - t0; build(); stale = false; stuck = 0; await go(); setMix(mix, 1); if (left > 0) sleepIn(left, sleepFade); reach(need); keepAlive(true); setStatus('idle'); return ctx;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 document.addEventListener('pointerdown', () => { if (ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true });

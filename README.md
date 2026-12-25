@@ -76,7 +76,7 @@ node tests/e2e.js [part,part]        # drives every screen, timer and saved item
 node tests/audio.js <outdir>         # records and measures what the sound engine really plays
 node tests/engine-audio.js [part,part] # all layers at full, a locked phone, the sleep timer, how sessions end, both voices
 node tests/offline.js                # runs with the server gone, then takes an update
-node tests/cover.js                  # every button on Today and the width of every screen, at four sizes and three text sizes
+node tests/cover.js                  # every button on Today and the layout of every screen, upright and on its side, at three text sizes
 BROWSER=webkit node tests/e2e.js     # the same in Safari's engine; cover.js takes it too
 node tests/shots.js <outdir> dark 375 667
 ```

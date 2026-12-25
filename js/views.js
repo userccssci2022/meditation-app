@@ -169,6 +169,8 @@ const clean = () => { const { fresh, area: _, ...r } = draft; return { ...r, nam
 const store = () => { if (!draft) return; if (!draft.items.length) return toast('Add at least one move first'); const r = clean(), i = S.routines.findIndex((x) => x.id === r.id); if (!S.routines[i]) delete r.line; if (i < 0) S.routines.unshift(r); else S.routines[i] = r; save(); draft = null; toast('Routine saved'); go('/routine/' + r.id); };
 
 // ================================================================ BREATHE
+/** The phone lies on its side. The style sheet asks the same. */
+export const sideways = matchMedia('(orientation:landscape) and (max-height:500px)');
 let gd = null, fraf = 0; const LENGTHS = [...Array(60)].map((_, i) => i + 1).concat([65, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120]);
 const cueName = { bowl: 'Soft bowl', air: 'Air', off: 'No sound' };
 export const breathe = {
@@ -178,7 +180,7 @@ export const breathe = {
     <div class="dock">${ruler('min', LENGTHS.slice(0, 30), b.min, 'Length')}<button class="btn" data-a="play">Begin<em>${b.min} min</em></button><button class="opts" data-a="opts"><span>${p === 'custom' ? 'Set your pattern' : [cueName[S.settings.breathCue], S.settings.breathVoice && S.settings.voice ? 'spoken cues' : ''].filter(Boolean).join(', ')}</span>${icon('gear', 20)}</button></div>`;
   },
   mount(el) {
-    const w = $('#bw', el); gd = guide(S.settings.guide, $('.tidebox', el), w, innerHeight < 620 ? { low: .45, high: .37, r: .088 } : { low: .57, high: .42 }); cancelAnimationFrame(fraf); let last = '', lt = 0; wireRuler(el, (_, m) => { S.breath.min = m; save(); $('.btn em', el).textContent = m + ' min'; }); centrePattern(el, false);
+    const w = $('#bw', el); gd = guide(S.settings.guide, $('.tidebox', el), w, sideways.matches ? { low: .68, high: .42, r: .16 } : innerHeight < 620 ? { low: .45, high: .37, r: .088 } : { low: .57, high: .42 }); cancelAnimationFrame(fraf); let last = '', lt = 0; wireRuler(el, (_, m) => { S.breath.min = m; save(); $('.btn em', el).textContent = m + ' min'; }); centrePattern(el, false);
     const loop = (t) => { if (!w.isConnected) return; fraf = requestAnimationFrame(loop); if (document.hidden || $('#player') || t - lt < (S.settings.battery ? 90 : 31)) return; lt = t; const ph = phasesOf(S.breath.pattern), cyc = ph.reduce((a, x) => a + x[1], 0), u = t / 1000, c = breathAt(ph, cyc, u); gd.set(c.v, (u % cyc) / cyc, calm()); if (last !== c.kind) { last = c.kind; w.textContent = WORDS[c.kind]; } }; fraf = requestAnimationFrame(loop);
   },
   on: { play: () => playBreath(S.breath.pattern, S.breath.min), pat: (k, b) => { const el = b.closest('.view'); S.breath.pattern = k; save(); buzz(); redraw(true); centrePattern(el, !calm()); if (k === 'custom') breathOptions(); }, fav: favAct, opts: () => breathOptions() }
@@ -206,7 +208,8 @@ export const sit = {
   },
   mount(el) {
     const r = $('.pager', el), w = () => r.clientWidth, at = () => KINDS.findIndex((x) => x[0] === S.sit.kind); r.scrollLeft = at() * w(); requestAnimationFrame(() => { r.scrollLeft = at() * w(); }); wireRuler(el, (_, m) => { S.sit.min = m; save(); $('.btn em', el).textContent = m + ' min'; });
-    let hot = false; setTimeout(() => { hot = true; }, 120); r.addEventListener('scroll', () => { if (!hot || !r.isConnected || !w()) return; const i = Math.round(r.scrollLeft / w()), k = KINDS[Math.max(0, Math.min(KINDS.length - 1, i))][0]; if (k !== S.sit.kind) sitShow(el, k); }, { passive: true });
+    let hot = false, t = 0; const warm = () => { hot = false; clearTimeout(t); t = setTimeout(() => { hot = true; }, 120); }, turned = () => { if (!r.isConnected) return removeEventListener('resize', turned); warm(); r.scrollLeft = at() * w(); }; warm(); addEventListener('resize', turned); // a turn moves the pages by itself, and that is not a choice
+    r.addEventListener('scroll', () => { if (!hot || !r.isConnected || !w()) return; const i = Math.round(r.scrollLeft / w()), k = KINDS[Math.max(0, Math.min(KINDS.length - 1, i))][0]; if (k !== S.sit.kind) sitShow(el, k); }, { passive: true });
   },
   on: { kind: (k, b) => sitGo(b.closest('.view'), k), all: (_, b) => { const el = b.closest('.view'); sheet({ label: 'Meditations', tall: true, render: () => `<h2>Meditations</h2>${KINDS.map(([k, m]) => line({ name: m.name, sub: m.line, scene: m.scene }, 'to:' + k, k === S.sit.kind ? icon('check', 22) : '')).join('')}`, on: { to: (k, s) => { s.close(); sitGo(el, k); } } }); }, fav: favAct, play: () => playSit(S.sit), opts: () => sitOptions() }
 };

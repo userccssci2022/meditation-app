@@ -4,7 +4,7 @@ import { load, S, onChange } from './store.js';
 import * as V from './views.js';
 import * as Media from './media.js';
 import * as Diary from './diary.js';
-import { audioState } from './audio.js';
+import { audioState, onStatus, restore } from './audio.js';
 import { active, unfinished, settle } from './player.js';
 
 const TABS = [['today', 'Today'], ['stretch', 'Stretch'], ['breathe', 'Breathe'], ['sit', 'Meditate'], ['sound', 'Sound']];
@@ -22,8 +22,8 @@ function show() {
   const a = document.activeElement, h = $('h1', el); if (moved && h && (a === document.body || a.closest('.bye, .sheet'))) { h.tabIndex = -1; h.focus({ preventScroll: true }); } // what was tapped has gone, so a screen reader goes on from the new page's name
   $$('#tabs button').forEach((b) => { if (b.dataset.t === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); document.title = name === 'today' ? 'STILL' : `${name[0].toUpperCase() + name.slice(1)} · STILL`;
 }
-function draw() {
-  const { el, view, arg } = cur, y = el.scrollTop, xs = $$('.tabs2, .mixes', el).map((x) => x.scrollLeft), a = document.activeElement, act = el.contains(a) ? a.dataset.a : null, lab = a?.getAttribute?.('aria-label'); el.innerHTML = view.render(arg); view.mount?.(el, arg); el.scrollTop = y; $$('.tabs2, .mixes', el).forEach((x, i) => { if (i in xs) x.scrollLeft = xs[i]; }); // a new page has already brought its choice into view
+function draw(turned) { // turned: the phone was, so the strips look for their choice again
+  const { el, view, arg } = cur, y = el.scrollTop, xs = $$('.tabs2, .mixes', el).map((x) => x.scrollLeft), a = document.activeElement, act = el.contains(a) ? a.dataset.a : null, lab = a?.getAttribute?.('aria-label'); el.innerHTML = view.render(arg); view.mount?.(el, arg); el.scrollTop = y; if (turned !== true) $$('.tabs2, .mixes', el).forEach((x, i) => { if (i in xs) x.scrollLeft = xs[i]; }); // a new page has already brought its choice into view
   if (act) { const n = $$('[data-a]', el).find((x) => x.dataset.a === act && (!lab || x.getAttribute('aria-label') === lab)); n?.focus({ preventScroll: true }); }
 }
 // Back returns through the real history, so the edge swipe and the button agree.
@@ -44,7 +44,8 @@ async function offline() {
 }
 
 (async () => {
-  Diary.start(audioState); await load(); if (!unfinished()) settle(); Media.start((mix) => V.mixName(mix)); V.applyLook(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { V.applyLook(); cur && draw(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', V.applyLook);
+  Diary.start(audioState); onStatus((s) => { const t = $('#toast'), m = 'The sound has stopped.'; if (s === 'blocked' && !$('#player')) toast(m, ['Bring it back', restore]); if (s === 'running' && t.textContent.startsWith(m)) t.classList.remove('on'); }); // a session has its own button for this
+  await load(); if (!unfinished()) settle(); Media.start((mix) => V.mixName(mix)); V.applyLook(); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { V.applyLook(); cur && draw(); }); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', V.applyLook); V.sideways.addEventListener('change', () => ['breathe', 'sit', 'sound'].includes(cur?.name) && draw(true)); // the other pages only change their layout, and drawing one again would end the typing of a name
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}">${icon(IC[k], 26)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (location.hash === '#/' + b.dataset.t || (!location.hash && b.dataset.t === 'today')) cur.el.scrollTo({ top: 0, behavior: 'smooth' }); else V.go('/' + b.dataset.t); };
   addEventListener('hashchange', show); addEventListener('still:closed', () => cur && draw()); show(); document.body.classList.add('ready'); offline(); navigator.storage?.persist?.().catch(() => {});
