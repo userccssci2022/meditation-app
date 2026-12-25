@@ -5,7 +5,7 @@ import * as V from './views.js';
 import * as Media from './media.js';
 import * as Diary from './diary.js';
 import { audioState } from './audio.js';
-import { unfinished, settle } from './player.js';
+import { active, unfinished, settle } from './player.js';
 
 const TABS = [['today', 'Today'], ['stretch', 'Stretch'], ['breathe', 'Breathe'], ['sit', 'Meditate'], ['sound', 'Sound']];
 const IC = { today: 'today', stretch: 'move', breathe: 'breathe', sit: 'sit', sound: 'sound' };
@@ -37,8 +37,9 @@ async function offline() {
   try {
     const had = !!navigator.serviceWorker.controller, reg = await navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'media') { off = e.data; offText(); } });
     const ask = () => navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: 'media', second: S.settings.voiceSrc === 'studio2' })); setTimeout(ask, 1500); addEventListener('still:offline?', () => { offText(); ask(); }); addEventListener('online', ask);
-    const fresh = () => { if (reg.waiting && navigator.serviceWorker.controller) toast('A new version is ready', ['Update', () => { Diary.note('update taken'); reg.waiting.postMessage({ type: 'skip' }); }]); }; fresh(); reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', fresh)); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && !$('#player')) { re = true; location.reload(); } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    // A new version is offered as soon as it is here, but never during a session. After that it waits in Settings.
+    const take = () => { Diary.note('update taken'); reg.waiting?.postMessage({ type: 'skip' }); }, fresh = () => { if (!reg.waiting || !navigator.serviceWorker.controller) return; V.setUpdate(take); if (active()) addEventListener('still:closed', fresh, { once: true }); else toast('A new version is ready', ['Update', take]); }; fresh(); reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', fresh)); let re = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !re && !$('#player')) { re = true; location.reload(); } });
+    const look = () => { if (!document.hidden) reg.update().catch(() => {}); }; if (had) look(); document.addEventListener('visibilitychange', look); // Safari does not ask past its own cache by itself when the app opens
   } catch {}
 }
 
