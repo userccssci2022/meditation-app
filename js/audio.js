@@ -59,7 +59,7 @@ let lastT = 0, stuck = 0;
 setInterval(() => {
   if (!ctx || !wanted || document.hidden) { stuck = 0; lastT = ctx?.currentTime || 0; return; }
   if (ctx.state === 'running' && ctx.currentTime > lastT) { stuck = 0; setStatus('running'); }
-  else { stuck++; if (stuck === 1) ctx.resume().catch(() => {}); if (stuck >= 2) setStatus('blocked'); }
+  else { stuck++; if (stuck === 1) ctx.resume().catch(() => {}); if (stuck >= (lastT ? 2 : 4)) setStatus('blocked'); } // wireless headphones can take a while to begin
   lastT = ctx.currentTime;
 }, 900);
 /** After a call, Siri or another app took the audio session, and only from a tap. */
