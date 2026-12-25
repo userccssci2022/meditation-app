@@ -29,15 +29,21 @@ export function lately(hist, now) {
   for (const h of hist) { const r = ROUTINES.find((x) => x.name === h.name), a = h.areas || (r ? areasOf(r.items) : []); (h.routines || (r ? [r.id] : [])).forEach((k) => put(used, k, d(h))); a.slice(0, 2).forEach((k, i) => put(area, k, d(h) + i * 4)); const ks = h.kinds || Object.keys(MEDITATIONS).filter((k) => MEDITATIONS[k].name === h.name); ks.forEach((k) => put(kind, k, d(h))); }
   return { area, kind, used };
 }
+/** How each routine and kind of sitting has left you feeling in the last three months, -1 to 1. One answer counts for half, so a single bad day decides little. */
+export function feelings(hist, now) {
+  const t = {}, out = {}; for (const h of hist) if ([-1, 0, 1].includes(h.felt) && now - h.t < 90 * DAY) for (const k of [...(h.routines || []).map((x) => 'r:' + x), ...(h.kinds || []).map((x) => 's:' + x)]) { t[k] ||= [0, 1]; t[k][0] += h.felt; t[k][1]++; }
+  for (const k in t) out[k] = t[k][0] / t[k][1]; return out;
+}
+const LIKED = 3; // days of rest that a good feeling is worth: enough to tip a choice, never enough to repeat one session
 export const isLate = (now) => { const h = new Date(now).getHours(); return h >= 20 || h < 5; };
 /** What the hour alone suggests. */
 export const byClock = (now) => { const h = new Date(now).getHours(); return isLate(now) ? 'late' : h < 11 ? 'tired' : h < 17 ? 'tight' : 'stressed'; };
 
 export function suggest({ need = null, min = 10, hist = [], now = Date.now() } = {}) {
   let n = need || byClock(now); if (n === 'tired' && isLate(now)) n = 'late'; min = TIMES.reduce((a, t) => Math.abs(t - min) < Math.abs(a - min) ? t : a);
-  const { area, kind, used } = lately(hist, now), [m, b, s] = SHARE[n][min], cap = (v) => Math.min(14, v ?? 14), best = (l, f) => l.map((x, i) => [x, f(x) - i * .6]).sort((p, q) => q[1] - p[1])[0][0];
-  const r = m && best(MOVE[n], (x) => cap(area[mainArea(x)]) - Math.max(0, 6 - cap(used[x])) * 5), k = s && best(n === 'tired' && new Date(now).getHours() < 11 ? ['morning', ...SIT.tired] : SIT[n], (x) => cap(kind[x]));
+  const { area, kind, used } = lately(hist, now), felt = feelings(hist, now), glad = (k) => (felt[k] || 0) * LIKED, [m, b, s] = SHARE[n][min], cap = (v) => Math.min(14, v ?? 14), best = (l, f) => l.map((x, i) => [x, f(x) - i * .6]).sort((p, q) => q[1] - p[1])[0][0];
+  const r = m && best(MOVE[n], (x) => cap(area[mainArea(x)]) - Math.max(0, 6 - cap(used[x])) * 5 + glad('r:' + x)), k = s && best(n === 'tired' && new Date(now).getHours() < 11 ? ['morning', ...SIT.tired] : SIT[n], (x) => cap(kind[x]) + glad('s:' + x));
   const stages = [m && { t: 'stretch', min: m, routine: r }, b && { t: 'breath', min: b, pattern: BREATH[n] }, s && { t: 'sit', min: s, kind: k }].filter(Boolean); if (n === 'stressed' && m) stages.unshift(...stages.splice(1, 1)); // breathe first
   const a = r && mainArea(r), rested = a && BODY[a] && Object.keys(area).length >= 2 && cap(area[a]) >= 6 && AREAS.every(([x]) => x === 'whole' || cap(area[x]) <= cap(area[a]));
-  return { id: `s-${n}-${min}-${r || ''}-${k || ''}`, name: NAME[n], line: rested ? `Your ${BODY[a]} had the longest rest, so ${/s have|shoulders/.test(BODY[a]) ? 'they get' : 'it gets'} a turn.` : WHY[n], scene: s ? MEDITATIONS[k].scene : n === 'late' ? 'night' : n === 'stressed' ? 'pond' : n === 'restless' ? 'hills' : new Date(now).getHours() < 11 ? 'morning' : 'reeds', mix: MIX[n], stages, auto: true };
+  return { id: `s-${n}-${min}-${r || ''}-${k || ''}`, name: NAME[n], line: rested ? `Your ${BODY[a]} had the longest rest, so ${/s have|shoulders/.test(BODY[a]) ? 'they get' : 'it gets'} a turn.` : felt['r:' + r] >= .5 || felt['s:' + k] >= .5 ? 'You have felt better after sessions like this.' : WHY[n], scene: s ? MEDITATIONS[k].scene : n === 'late' ? 'night' : n === 'stressed' ? 'pond' : n === 'restless' ? 'hills' : new Date(now).getHours() < 11 ? 'morning' : 'reeds', mix: MIX[n], stages, auto: true };
 }

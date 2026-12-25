@@ -4,8 +4,9 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 
 - **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
 - **Breathe**: gentle, extended exhale, equal, box and more, or set every phase yourself
-- **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin
+- **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
 - **Programmes**: four optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down). A missed day waits for you
+- **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
 - **Meditate**: mindfulness, body scan, morning, evening, stress release and silent, from 1 minute up. Each guided kind has three scripts that take turns
 - **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
 - **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
@@ -53,6 +54,7 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/data/` | exercises, routines, poses, meditations, breathing patterns, sound mixes |
 | `js/data/scripts.js` | the spoken meditations. A bar between spaces inside a line is a long pause |
 | `js/data/programmes.js`, `js/suggest.js` | the courses, and how Today picks a session |
+| `js/remind.js` | the calendar event behind Settings → Reminder |
 | `js/engine.js` | turns a session into timed steps, driven by the clock |
 | `js/audio.js` | sound layers, bells, voice, interruption recovery |
 | `js/player.js`, `js/views.js` | session player and the other screens |
