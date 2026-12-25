@@ -48,6 +48,6 @@ async function offline() {
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}">${icon(IC[k], 26)}<span>${l}</span></button>`).join('');
   $('#tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (location.hash === '#/' + b.dataset.t || (!location.hash && b.dataset.t === 'today')) cur.el.scrollTo({ top: 0, behavior: 'smooth' }); else V.go('/' + b.dataset.t); };
   addEventListener('hashchange', show); addEventListener('still:closed', () => cur && draw()); show(); document.body.classList.add('ready'); offline(); navigator.storage?.persist?.().catch(() => {});
-  // a new day or a new hour changes what Today suggests
-  let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - seen > 9e5 && cur.name === 'today' && !$('#player')) draw(); seen = Date.now(); });
+  // a new day or a new hour changes what Today suggests, and which day Activity marks
+  let seen = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - seen > 9e5 && ['today', 'activity'].includes(cur.name) && !$('#player')) draw(); seen = Date.now(); });
 })();

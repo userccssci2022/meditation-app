@@ -60,7 +60,7 @@ export function sheet({ render, on = {}, mount, tall = false, label = '', onClos
   $('#sheets').append(w); api.redraw(); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('on'))); $('.x', w).focus({ preventScroll: true }); return api;
 }
 export const confirmSheet = (title, text, yes, act) => sheet({ label: title, render: () => `<h2>${title}</h2><p class="lead">${text}</p><button class="btn warn" data-a="yes">${yes}</button><button class="btn ghost" data-a="no">Keep it</button>`, on: { yes: (_, s) => { s.close(); act(); }, no: (_, s) => s.close() } });
-export const nameSheet = (title, value, done) => sheet({ label: title, render: () => `<h2>${title}</h2><input class="field" maxlength="40" value="${esc(value)}" aria-label="Name" enterkeyhint="done"><button class="btn" data-a="ok">Save</button>`, mount: (b, api) => { const i = $('input', b); i.onkeydown = (e) => { if (e.key === 'Enter') ok(api); }; }, on: { ok: (_, s) => ok(s) } });
+export const nameSheet = (title, value, done) => sheet({ label: title, render: () => `<h2>${title}</h2><input class="field" maxlength="40" value="${esc(value)}" aria-label="Name" enterkeyhint="done"><button class="btn" data-a="ok">Save</button>`, mount: (b, api) => { const i = $('input', b); i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) ok(api); }; }, on: { ok: (_, s) => ok(s) } });
 const ok = (s) => { const v = $('input', s.el).value.trim(); if (!v) { $('input', s.el).focus(); return; } s.close(); pending?.(v); };
 let pending = null; export const askName = (t, v, f) => { pending = f; nameSheet(t, v); };
 
