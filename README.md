@@ -77,11 +77,12 @@ node tests/audio.js <outdir>         # records and measures what the sound engin
 node tests/engine-audio.js [part,part] # all layers at full, a locked phone, the sleep timer, how sessions end, both voices
 node tests/offline.js                # runs with the server gone, then takes an update
 node tests/cover.js                  # every button on Today and the layout of every screen, upright and on its side, at three text sizes
+node tests/contrast.js [theme …]     # measures every word and icon against the picture behind it, in every theme, light and dark
 BROWSER=webkit node tests/e2e.js     # the same in Safari's engine; cover.js takes it too
 node tests/shots.js <outdir> dark 375 667
 ```
 
-All but the first two need Playwright with Chromium, or with WebKit where that is asked for. GitHub runs the timing, figure, screen, layout and offline tests on every pull request and on `main`, the screens and layout in both engines; the ones that measure sound are left to run by hand.
+All but the first two need Playwright with Chromium, or with WebKit where that is asked for. GitHub runs the timing, figure, screen, layout, contrast and offline tests on every pull request and on `main`, the screens and layout in both engines; the ones that measure sound are left to run by hand.
 
 ## Care
 

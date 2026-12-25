@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [engine.test.mjs, figure.test.mjs, e2e.js, cover.js, offline.js]
+        run: [engine.test.mjs, figure.test.mjs, e2e.js, cover.js, contrast.js, offline.js]
         browser: [chromium]
         include: # Safari's engine, since the app is made for iPhone
           - { run: e2e.js, browser: webkit }
