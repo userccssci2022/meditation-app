@@ -36,7 +36,7 @@ export function sitEvents(kind, total, len, { voice = true, turn = 0 } = {}) {
   ev.push(...mid.map(({ at, say }) => ({ at, say }))); const end = ev.length ? ev.at(-1).at + len(ev.at(-1).say) : 0; return ev.concat(tail.filter((x) => x.at > end + 3)); // a very short sitting keeps only the closing words that fit
 }
 
-/** o: {prep, trans, voice, len(text) → seconds} */
+/** o: {prep, trans, voice, len(text) → seconds}. The plan also says how it ends: `asleep` lets you drift off, without a bell; `unsaid` has had no closing words. */
 export function compile(session, o = {}) {
   const { prep = 8, trans = 7, len = (t) => t.length * .075 } = o, steps = []; const push = (s) => steps.push({ events: [], ...s });
   const seq = (ev, t, list) => { for (const s of list) { ev.push({ at: t, say: s }); t += len(s) + .45; } return t; };
@@ -76,7 +76,7 @@ export function compile(session, o = {}) {
     }
   });
   let t = 0; steps.forEach((s, i) => { s.i = i; s.t0 = t; t += s.dur; });
-  return { ...session, steps, total: t };
+  const last = session.stages.at(-1); return { ...session, steps, total: t, asleep: last?.t === 'sit' && !!MEDITATIONS[last.kind].sleep, unsaid: ['stretch', 'breath'].includes(last?.t) };
 }
 
 /** Where a breath is at `t` seconds: phase, time left in it, fullness 0..1, cycle count. */
@@ -85,8 +85,8 @@ export function breathAt(phases, cycle, t) {
   for (let i = 0; i < phases.length; i++) { const [k, d, to] = phases[i]; if (u < d || i === phases.length - 1) { const x = Math.min(1, u / d), e = .5 - .5 * Math.cos(Math.PI * x); return { i, kind: k, left: d - u, dur: d, x, v: from + (to - from) * e, cycle: n, key: n * phases.length + i }; } u -= d; from = to; }
 }
 
-/** Sitting and resting, with the time to settle before them, go on by themselves when the page is frozen. */
-export const goesOn = (plan, s) => !!s && ['sit', 'rest'].includes(plan.stages[s.stage].t);
+/** Sitting and resting, with the time to settle before them, go on by themselves when the page is frozen. So does breathing, as long as it can be `heard`. */
+export const goesOn = (plan, s) => !!s && ['sit', 'rest', plan.heard && 'breath'].includes(plan.stages[s.stage].t);
 
 export class Engine {
   /** hooks: step(step, why), event(ev, step, late), sync(), done(credit), away(seconds) ; clock: () => ms */
@@ -103,7 +103,7 @@ export class Engine {
   tick() {
     if (this.state !== 'running') return; const now = this.clock(), gap = (now - this.tickAt) / 1000; this.tickAt = now;
     if (gap < -1) { this.base = now - this.last * 1000; this.h.sync?.(); return; } // the device clock was set back: carry on from the last position
-    // The page was frozen (locked screen, app switched). Sitting time still counts; a stretch or breath cannot be followed, so wait there.
+    // The page was frozen (locked screen, app switched). Sitting time still counts; a stretch, or a breath without a sound, cannot be followed, so wait there.
     if (gap > 6 && this.step && !goesOn(this.plan, this.step)) { this.held = this.last; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
     let p = this.pos();
     while (true) {
@@ -111,12 +111,13 @@ export class Engine {
       if (q > this.last) { this.credit[key] += q - this.last; this.last = q; }
       while (this.fired < s.events.length && s.events[this.fired].at <= q - s.t0) { const ev = s.events[this.fired++]; if (q - s.t0 - ev.at < 2) this.h.event?.(ev, s); }
       if (p < end - 1e-6) break;
-      if (this.idx === this.plan.steps.length - 1) { this.finish(); return; }
+      if (this.idx === this.plan.steps.length - 1) { this.finish(this.base + this.total * 1000); return; }
       this.enter(end, 'natural');
       if (gap > 6 && !goesOn(this.plan, this.step)) { this.held = end; this.state = 'paused'; this.h.sync?.(); this.h.away?.(gap); return; }
     }
   }
-  finish() { this.held = this.total; this.state = 'done'; this.h.sync?.(); this.h.done?.(this.credit); }
+  /** `at`: when it really ended, which may be long before a frozen page notices. */
+  finish(at = this.clock()) { this.endedAt = at; this.held = this.total; this.state = 'done'; this.h.sync?.(); this.h.done?.(this.credit); }
   pause() { if (this.state !== 'running') return; this.tick(); if (this.state !== 'running') return; this.held = this.pos(); this.state = 'paused'; this.h.sync?.(); }
   resume() { if (this.state !== 'paused') return; this.base = this.clock() - this.held * 1000; this.last = this.held; this.tickAt = this.clock(); this.state = 'running'; this.h.sync?.(); }
   seek(p, why = 'seek') { p = Math.max(0, Math.min(this.total - .01, p)); this.last = p; if (this.state === 'running') { this.base = this.clock() - p * 1000; this.tickAt = this.clock(); } else this.held = p; this.enter(p, why); }

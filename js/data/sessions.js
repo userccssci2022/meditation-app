@@ -3,7 +3,7 @@ export const MEDITATIONS = {
   mindful: { name: 'Mindfulness', line: 'The breath, listening, or counting', scene: 'pond', about: 'A plain sitting practice. Notice the breath, notice when the mind wanders, and come back.' },
   body: { name: 'Body scan', line: 'Travel slowly through the body', scene: 'hills', about: 'Move attention through the body, one area at a time. Good lying down or sitting.' },
   morning: { name: 'Morning light', line: 'Wake up without rushing', scene: 'morning', about: 'A clear, upright sitting to set the tone for the day.' },
-  evening: { name: 'Evening quiet', line: 'Put the day down', scene: 'night', about: 'A slow, heavy practice for the end of the day.' },
+  evening: { name: 'Evening quiet', line: 'Put the day down', scene: 'night', sleep: true, about: 'A slow, heavy practice for the end of the day. No bell at the end, so you can drift off.' },
   stress: { name: 'Stress release', line: 'Unclench, one breath at a time', scene: 'reeds', about: 'Tension and release, grounding, and long breaths out. Useful when the day has wound you up.' },
   silent: { name: 'Silent sitting', line: 'Only the bell, and the room', scene: 'stone', about: 'No words. A bell to begin, a bell to end, and interval bells if you want them.' },
   rest: { name: 'Relaxation', line: 'Lie back and let go', scene: 'night', hidden: true, about: 'A short rest to finish.' }

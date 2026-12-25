@@ -3,8 +3,9 @@ import { EX } from './data/exercises.js';
 import { DAYS, isTime } from './remind.js';
 import { MEDITATIONS, PATTERNS, SOUNDS } from './data/sessions.js';
 const KEY = 'still.v2';
+export const DRIFTS = [0, 10, 20, 30, 45, 60]; // minutes that the sound goes on after a bedtime sitting, fading
 export const DEFAULTS = {
-  settings: { theme: 'sage', look: 'auto', voice: true, voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all' },
+  settings: { theme: 'sage', look: 'auto', voice: true, voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, drift: 20, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all' },
   shape: {}, mix: {}, mixes: [], routines: [], flows: [], sits: [], favs: [], hist: [],
   sit: { kind: 'mindful', min: 10, bell: 0, prep: 10 }, breath: { pattern: 'gentle', min: 3 }, custom: { i: 4, h1: 0, o: 6, h2: 0 }, seen: {}, turns: {}, prog: { active: '', paused: false, at: {} }
 };
@@ -17,7 +18,7 @@ function tidy(o) {
   const layers = (m) => { for (const k in m) if (!SOUNDS.some((s) => s[0] === k) || !num(m[k])) { delete m[k]; lost++; } return m; }, sit = (x) => Object.hasOwn(MEDITATIONS, x.kind) && num(x.min), breath = (x) => (x.pattern === 'custom' || Object.hasOwn(PATTERNS, x.pattern)) && num(x.min), move = (x) => Object.hasOwn(EX, x.ex) && num(x.sec);
   const stage = (s) => num(s.min) && ({ stretch: () => !s.ex || (Array.isArray(s.ex) && s.ex.length && s.ex.every((x) => Object.hasOwn(EX, x))), breath: () => breath(s), sit: () => sit(s), rest: () => true }[s.t]?.() ?? false);
   o.hist = keep(o.hist, (h) => num(h.t) && num(h.sec)); for (const h of o.hist) { if (!obj(h.by)) h.by = {}; if (![-1, 0, 1].includes(h.felt)) delete h.felt; }
-  if (!isTime(o.settings.remindAt)) o.settings.remindAt = DEFAULTS.settings.remindAt; if (!DAYS.some((d) => d[0] === o.settings.remindDays)) o.settings.remindDays = 'all';
+  if (!isTime(o.settings.remindAt)) o.settings.remindAt = DEFAULTS.settings.remindAt; if (!DAYS.some((d) => d[0] === o.settings.remindDays)) o.settings.remindDays = 'all'; if (!DRIFTS.includes(o.settings.drift)) o.settings.drift = DEFAULTS.settings.drift;
   o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); return r.items.length || n === 0; });
   o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); if (obj(f.mix)) layers(f.mix); else delete f.mix; return f.stages.length; });
   o.sits = keep(o.sits, (p) => { if (obj(p.mix)) layers(p.mix); else delete p.mix; return sit(p); }); o.mixes = keep(o.mixes, (m) => obj(m.layers) && Object.keys(layers(m.layers)).length);
