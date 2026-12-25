@@ -13,7 +13,7 @@ import { S, save, set, uid, isFav, toggleFav, week, month, streak, dayKey, expor
 import * as A from './audio.js';
 import * as Sleep from './sleep.js';
 import * as Diary from './diary.js';
-import { play, unfinished, settle, calm } from './player.js';
+import { play, active, unfinished, settle, calm } from './player.js';
 
 Place.mix = A.currentMix;
 export const room = (fig, id = '') => `<div class="figwide fg room">${place('studio', { live: true })}<span ${id ? `id="${id}"` : `data-fig="${fig}"`}></span></div>`;
@@ -248,7 +248,9 @@ function shapeSheet(id, put) {
 const mixesHTML = () => { const cur = A.currentMix(); return `<div class="mixes">${allMixes().map((m) => `<button data-a="mix:${m.id}" aria-pressed="${same(m.layers, cur)}">${esc(m.name)}</button>`).join('')}</div>`; };
 const centreMix = (el) => { const r = $('.mixes', el), b = r && $('[aria-pressed=true]', r); if (b) r.scrollLeft += b.getBoundingClientRect().left - r.getBoundingClientRect().left - (r.clientWidth - b.offsetWidth) / 2; };
 const markMixes = (el) => $$('.mixes button', el).forEach((b) => b.setAttribute('aria-pressed', same(allMixes().find((m) => m.id === b.dataset.a.slice(4))?.layers || {}, A.currentMix())));
-const loadMix = (id) => { const m = allMixes().find((x) => x.id === id), on = same(m.layers, A.currentMix()); if (!on && m.shape) for (const k in m.layers) { if (m.shape[k]) S.shape[k] = { ...m.shape[k] }; else delete S.shape[k]; A.setShape(k); } A.setMix(on ? {} : m.layers, 2.5); if (!on) { S.mix = { ...m.layers }; save(); } };
+const loadMix = (id) => { const m = allMixes().find((x) => x.id === id), on = same(m.layers, A.currentMix()); if (!on && m.shape) for (const k in m.layers) { if (m.shape[k]) S.shape[k] = { ...m.shape[k] }; else delete S.shape[k]; A.setShape(k); } A.setMix(on ? {} : m.layers, 2.5); refade(); if (!on) { S.mix = { ...m.layers }; save(); } };
+/** A bedtime session may have left its sound fading. Another mix gets the whole fade again, and once the sound is stopped the fade goes with it. */
+const refade = () => { if (!active()) A.playing() ? Sleep.again() : Sleep.takeBack(3); };
 const saveMix = (after) => { const cur = A.currentMix(); if (!Object.keys(cur).length) return toast('Turn on a sound first'); askName('Name this mix', 'My mix', (n) => { S.mixes.unshift({ id: uid(), name: n, layers: cur, shape: Object.fromEntries(Object.keys(cur).filter((k) => S.shape[k]).map((k) => [k, { ...S.shape[k] }])) }); save(); toast('Mix saved'); after(); }); };
 // The loudest natural sound decides where you are.
 const WHERE = { ocean: 'evening', night: 'night', forest: 'day', stream: 'pond', garden: 'pond', wind: 'reeds', fire: 'night', bowls: 'stone', rain: 'hills', thunder: 'hills' };
@@ -259,10 +261,10 @@ export const sound = {
     const on = A.playing(), k = whereNow(); return `<div class="sky ${skyIsDark(k) ? 'night' : ''}">${place(k, { live: true, wx: true })}<div class="scrim"></div><header class="top"><h1>Sound</h1><button class="ib" data-a="quiet" aria-label="Show only the landscape">${icon('full')}</button></header>${mixesHTML()}</div>
     <div class="layers">${layersHTML()}<button class="tile" data-a="mixes">${icon('mixes', 26)}<b>Mixes</b></button><button class="tile" data-a="timer">${icon('timer', 26)}<b id="slp">${timerText()}</b></button><button class="tile" data-a="stop" id="stopb">${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b></button></div>`;
   },
-  mount(el) { const sync = () => { markMixes(el); const on = A.playing(); $('#stopb', el).innerHTML = `${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b>`; goWhere(el); }; wireLayers(el, sync); centreMix(el); },
+  mount(el) { const sync = () => { markMixes(el); const on = A.playing(); $('#stopb', el).innerHTML = `${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b>`; goWhere(el); if (!on) refade(); }; wireLayers(el, sync); centreMix(el); },
   on: {
     mix: (id) => { loadMix(id); redraw(true); centreMix($('.view:not(.bye)')); }, mixes: () => mixesSheet(), timer: () => timerSheet(), quiet: () => listen(),
-    stop: () => { if (A.playing()) A.stopMix(2.5); else { const m = Object.keys(S.mix).length ? S.mix : MIXES[0].layers; A.setMix(m, 2.5); S.mix = { ...m }; save(); } redraw(true); }
+    stop: () => { if (A.playing()) A.stopMix(2.5); else { const m = Object.keys(S.mix).length ? S.mix : MIXES[0].layers; A.setMix(m, 2.5); S.mix = { ...m }; save(); } refade(); redraw(true); }
   }
 };
 function mixesSheet() {

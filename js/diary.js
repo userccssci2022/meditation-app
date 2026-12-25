@@ -4,8 +4,8 @@ const KEY = 'still.diary', MOST = 250; let lines = [], due = 0, ver = ''; try { 
 const write = () => { clearTimeout(due); due = 0; try { localStorage.setItem(KEY, JSON.stringify(lines)); } catch {} };
 export function note(what) { lines.push([Date.now(), what]); if (lines.length > MOST) lines.splice(0, lines.length - MOST); if (document.hidden) write(); else due ||= setTimeout(write, 2000); }
 export function clear() { lines = []; write(); }
-/** The version saved on this phone, read from the name of its offline copy. */
-export const version = async () => { try { ver = (await caches.keys()).map((k) => k.match(/^still-shell-v(.+)/)?.[1]).filter(Boolean).at(-1) || ''; } catch {} return ver; };
+/** The version in use on this phone, read from the name of its offline copy. A newer one that waits to be taken comes after it. */
+export const version = async () => { try { ver = (await caches.keys()).map((k) => k.match(/^still-shell-v(.+)/)?.[1]).find(Boolean) || ''; } catch {} return ver; };
 const at = (t) => { const d = new Date(t), p = (n) => String(n).padStart(2, '0'); return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
 /** Everything as text. `more`: lines to put above the diary. */
 export const text = (more = []) => ['STILL, ' + (ver ? 'version ' + ver : 'not saved for offline use'), navigator.userAgent, `${innerWidth} × ${innerHeight}, ${navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'Home Screen' : 'in the browser'}`, ...more, '', ...lines.map(([t, x]) => `${at(t)}  ${x}`)].join('\n');

@@ -203,8 +203,8 @@ export const setShape = (id) => { layers.get(id)?.shape(); headroom(); };
 /** Silence in `sec` seconds; the fade takes the last `fade` of them. It is written on the audio clock, so it still happens when the page itself has been put to sleep. */
 let sleepAt = 0, sleepFade = 0, until = 0;
 export function sleepIn(sec, fade = Math.min(45, sec / 3)) {
-  if (!g) return; const p = g.sleep.gain, now = ctx.currentTime, end = now + sec, at = (t) => Math.max(.0001, Math.min(1, (end - t) / fade)); sleepAt = end; sleepFade = fade;
-  p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(at(now + .5), now + .5); if (sec - fade > .5) p.setValueAtTime(1, end - fade); p.linearRampToValueAtTime(.0001, end);
+  if (!g) return; const p = g.sleep.gain, now = ctx.currentTime, end = now + sec, at = (t) => Math.max(.0001, Math.min(1, (end - t) / fade)), rise = p.value < .9 ? 2.5 : .5; sleepAt = end; sleepFade = fade;
+  p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(at(now + rise), now + rise); if (sec - fade > rise) p.setValueAtTime(1, end - fade); p.linearRampToValueAtTime(.0001, end);
 }
 /** Takes the fade back. Sound that goes on comes up gently. With `wait`, sound that is being stopped is let go first, or it would swell on its way out. */
 export function sleepOff(wait = 0) { if (!g) return; const p = g.sleep.gain, now = ctx.currentTime; sleepAt = 0; if (p.value > .999) { p.cancelScheduledValues(now); p.setValueAtTime(1, now); return; } p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); if (wait) p.setValueAtTime(1, now + wait); else p.linearRampToValueAtTime(1, now + 2.5); }

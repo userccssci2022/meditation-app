@@ -79,7 +79,7 @@ class Player {
   quiet() { return ['sit', 'rest', 'breath'].includes(this.eng.step?.type) && this.eng.state === 'running'; }
   touch() { this.dimAt = Date.now(); this.el.classList.remove('idle'); $('.dim', this.el).hidden = true; clearTimeout(this.duskT); if (this.asleep) this.duskT = setTimeout(() => { $('.dim', this.el).hidden = false; }, 25000); }
   voice() { set('voice', !S.settings.voice); const b = $('[data-p=voice]', this.el); b.innerHTML = icon(S.settings.voice ? 'voice' : 'mute'); b.setAttribute('aria-pressed', S.settings.voice); this.hear(); if (!S.settings.voice) { A.hush(); A.clearVoice(); } else this.sync(); toast(S.settings.voice ? 'Voice on' : 'Voice off. Cues still appear on screen.'); }
-  toggle() { note(this.eng.state === 'running' ? 'paused' : 'resumed'); if (this.eng.state === 'running') { this.eng.pause(); A.hush(); } else { A.unlock(); A.sessionAudio(true); if (this.hushed) { A.setMix(this.hushed, 1.5); this.hushed = null; } this.eng.resume(); this.wake(); } this.paint(); }
+  toggle() { note(this.eng.state === 'running' ? 'paused' : 'resumed'); if (this.eng.state === 'running') { this.eng.pause(); A.hush(); } else { A.unlock(); A.sessionAudio(true); if (this.hushed) { if (!A.playing()) A.setMix(this.hushed, 1.5); this.hushed = null; } this.eng.resume(); this.wake(); } this.paint(); }
 
   // ---- step changes
   step(s, why) {

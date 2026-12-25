@@ -11,7 +11,7 @@ function place(playing, position = 0, duration = Infinity) {
   m.playbackState = playing === null ? 'none' : playing ? 'playing' : 'paused'; if (playing === null) return quietly(() => m.setPositionState()); const put = (d) => m.setPositionState({ duration: d, position: Math.max(0, Math.min(position, d)), playbackRate: 1 });
   try { put(duration); } catch { quietly(() => put(DAY)); } // Safari does not take a length without an end
 }
-export function open(t, acts) { if (!m) return; drop(); session = true; show(t, acts); }
+export function open(t, acts) { if (!m) return; session = true; drop(); show(t, acts); } // in this order: the session has the sound now, so a paused mix must not let it go
 export const at = (playing, position, duration) => { if (m && session) place(playing, position, duration); };
 export function close() { if (!m) return; session = false; mix(); }
 
@@ -21,7 +21,7 @@ const hold = () => { kept = A.currentMix(); A.sessionAudio(true); A.stopMix(1.2)
 function mix() {
   if (!m || session) return; const on = A.playing(); if (on) drop(); else if (!kept) { began = 0; show('', {}); place(null); return; }
   if (on && !began) began = Date.now(); const s = Sleep.span();
-  show(name(kept || A.currentMix()), { play: () => { if (kept && !session) { A.unlock(); A.setMix(kept, 1.5); } }, pause: () => { if (A.playing() && !session) hold(); }, stop: () => { if (session) return; A.stopMix(1.2); drop(); } });
+  show(name(kept || A.currentMix()), { play: () => { if (kept && !session) { A.unlock(); A.setMix(kept, 1.5); } }, pause: () => { if (A.playing() && !session) hold(); }, stop: () => { if (session) return; A.stopMix(1.2); Sleep.takeBack(2); drop(); } });
   place(on, s ? s.position : (Date.now() - began) / 1000, s?.duration);
 }
 let t = 0; export function start(mixName) { name = mixName; for (const e of ['still:mix', 'still:quiet']) addEventListener(e, () => { clearTimeout(t); t = setTimeout(mix, 60); }); }

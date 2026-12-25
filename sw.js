@@ -19,7 +19,7 @@ self.addEventListener('message', (e) => { if (e.data?.type === 'skip') self.skip
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(self.registration.scope)) return;
   e.respondWith((async () => {
-    if (u.pathname.endsWith('.mp3')) { const c = await caches.open(MEDIA), m = await c.match(u.href); if (m) return m; try { const r = await fetch(e.request); if (r.status === 200) e.waitUntil(c.put(u.href, r.clone())); return r; } catch (err) { const old = await caches.match(u.href); if (old) return old; throw err; } }
+    if (u.pathname.endsWith('.mp3')) { const c = await caches.open(MEDIA), m = await c.match(u.href); if (m) return m; try { const r = await fetch(e.request, { cache: 'no-cache' }); if (r.status === 200) e.waitUntil(c.put(u.href, r.clone())); return r; } catch (err) { const old = await caches.match(u.href); if (old) return old; throw err; } }
     const m = await (await caches.open(SHELL)).match(e.request, { ignoreSearch: true }); if (m) return m;
     try { return await fetch(e.request); } catch (err) { if (e.request.mode === 'navigate') return caches.match('index.html'); throw err; }
   })());

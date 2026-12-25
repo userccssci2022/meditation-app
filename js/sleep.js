@@ -13,6 +13,8 @@ export const span = () => ends ? { duration: (ends - from) / 1000, position: Mat
 export function set(m) { A.unlock(); if (m) { put(m * 60, m, false); A.sleepIn(m * 60); } else { ends = 0; A.sleepOff(); } tell(); }
 /** The sound stays as it is for `sec` seconds, then fades away over `m` minutes. A timer set by hand is left alone. */
 export function after(sec, m) { if (ends && !own) return; const fade = Math.max(12, m * 60); put(sec + fade, m, true); A.sleepIn(sec + fade, fade); }
+/** Another mix, chosen while the sound a session left is fading, would begin half gone. It gets the whole fade from here. */
+export const again = () => { if (ends && own) mins ? after(0, mins) : takeBack(); };
 /** Undoes `after`, and says if there was anything to undo. `wait`: the sound is being stopped and needs that many seconds to go. */
 export function takeBack(wait = 0) { if (!ends || !own) return false; ends = 0; A.sleepOff(wait); return true; }
 setInterval(() => { if (!ends || Date.now() < ends) return; note(`sound faded out, ${Math.round((Date.now() - ends) / 1000)} s after it was due`); ends = 0; if (A.playing()) A.stopMix(.5); A.sleepOff(2); tell(); dispatchEvent(new Event('still:quiet')); }, 1000);
