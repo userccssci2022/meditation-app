@@ -13,17 +13,28 @@ export const DEFAULTS = {
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const fill = (d) => { const o = clone(DEFAULTS); for (const k in d) o[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && !['mix', 'shape'].includes(k) ? { ...o[k], ...d[k] } : d[k]; return o; };
 
-/** Leaves out anything the screens could not draw: moves, sounds and patterns this version does not have, entries without a time. Returns how many parts went. */
+// ---- what may be stored. Anything else goes back to its default or is left out, so a damaged or foreign backup can never keep a screen from opening
+const CHOICE = { theme: ['sage', 'clay', 'mist', 'stone'], look: ['auto', 'light', 'dark'], voiceSrc: ['studio', 'studio2', 'device'], breathCue: ['bowl', 'air', 'off'], guide: ['tide', 'leaves'], chime: ['bowl', 'bright', 'temple', 'glass', 'wood', 'none'], motion: ['auto', 'reduce'], text: ['auto', '1', '1.12', '1.25'], skin: ['a', 'b', 'c', 'd', 'e'], wear: ['theme', 'sea', 'rust', 'plum', 'ink'], remindDays: DAYS.map((d) => d[0]), drift: DRIFTS };
+const RANGE = { voiceVol: [0, 1], master: [0, 1], chimeVol: [0, 1], prep: [0, 120], trans: [0, 60], goal: [1, 7] };
+const obj = (x) => x && typeof x === 'object' && !Array.isArray(x), within = (x, a, b) => Number.isFinite(x) && x >= a && x <= b, word = (x) => typeof x === 'string' && /^[\w:.-]{1,80}$/.test(x), own = Object.hasOwn;
+const fits = (k, v) => CHOICE[k] ? CHOICE[k].some((x) => String(x) === String(v)) : RANGE[k] ? within(v, ...RANGE[k]) : k === 'remindAt' ? isTime(v) : typeof v === typeof DEFAULTS.settings[k];
+
+/** Makes everything in `o` something the screens can draw and the engine can play. Returns how many parts had to go. */
 function tidy(o) {
-  let lost = 0; const obj = (x) => x && typeof x === 'object' && !Array.isArray(x), num = Number.isFinite, keep = (l, ok) => { const r = (Array.isArray(l) ? l : []).filter((x) => obj(x) && ok(x)); lost += (l?.length || 0) - r.length; return r; };
-  const layers = (m) => { for (const k in m) if (!SOUNDS.some((s) => s[0] === k) || !num(m[k])) { delete m[k]; lost++; } return m; }, sit = (x) => Object.hasOwn(MEDITATIONS, x.kind) && num(x.min), breath = (x) => (x.pattern === 'custom' || Object.hasOwn(PATTERNS, x.pattern)) && num(x.min), move = (x) => Object.hasOwn(EX, x.ex) && num(x.sec);
-  const stage = (s) => num(s.min) && ({ stretch: () => !s.ex || (Array.isArray(s.ex) && s.ex.length && s.ex.every((x) => Object.hasOwn(EX, x))), breath: () => breath(s), sit: () => sit(s), rest: () => true }[s.t]?.() ?? false);
-  o.hist = keep(o.hist, (h) => num(h.t) && num(h.sec)); for (const h of o.hist) { if (!obj(h.by)) h.by = {}; if (![-1, 0, 1].includes(h.felt)) delete h.felt; }
-  if (!isTime(o.settings.remindAt)) o.settings.remindAt = DEFAULTS.settings.remindAt; if (!DAYS.some((d) => d[0] === o.settings.remindDays)) o.settings.remindDays = 'all'; if (!DRIFTS.includes(o.settings.drift)) o.settings.drift = DEFAULTS.settings.drift;
-  o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); return r.items.length || n === 0; });
-  o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); if (obj(f.mix)) layers(f.mix); else delete f.mix; if (typeof f.sleep !== 'boolean') delete f.sleep; return f.stages.length; });
-  o.sits = keep(o.sits, (p) => { if (obj(p.mix)) layers(p.mix); else delete p.mix; return sit(p); }); o.mixes = keep(o.mixes, (m) => obj(m.layers) && Object.keys(layers(m.layers)).length);
-  layers(o.mix); if (!sit(o.sit)) { o.sit = clone(DEFAULTS.sit); lost++; } if (!breath(o.breath)) { o.breath = clone(DEFAULTS.breath); lost++; }
+  let lost = 0; const keep = (l, ok) => { const r = (Array.isArray(l) ? l : []).filter((x) => obj(x) && ok(x)); lost += (l?.length || 0) - r.length; return r; }, prune = (m, ok) => { for (const k in m) if (!ok(k, m[k])) { delete m[k]; lost++; } return m; };
+  const optional = (x, k, ok) => { if (x[k] !== undefined && !ok(x[k])) delete x[k]; }, label = (x, name) => { if (!word(x.id)) x.id = uid(); if (typeof x.name !== 'string' || !x.name.trim()) x.name = name; optional(x, 'scene', word); optional(x, 'line', (l) => typeof l === 'string'); };
+  const sound = (k) => SOUNDS.some((s) => s[0] === k), layers = (m) => prune(m, (k, v) => sound(k) && within(v, 0, 1)), shape = (m) => prune(m, (k, v) => sound(k) && obj(v) && Object.values(v).every((x) => within(x, -1, 1))), mix = (x) => { if (obj(x.mix)) layers(x.mix); else delete x.mix; };
+  const mins = (x) => within(x.min, 1, 240), bell = (v) => v === 0 || within(v, 1, 240), pause = (v) => within(v, 0, 600), counts = (c) => { for (const k in DEFAULTS.custom) if (!within(c[k], k[0] === 'h' ? 0 : 1, 30)) c[k] = DEFAULTS.custom[k]; }; // a bell every 0 or -1 minutes, or a breath of no length, would never end
+  const sit = (x) => own(MEDITATIONS, x.kind) && mins(x), breath = (x) => (x.pattern === 'custom' || own(PATTERNS, x.pattern)) && mins(x), move = (x) => own(EX, x.ex) && within(x.sec, 1, 3600);
+  const STAGE = { stretch: (s) => mins(s) && (!s.ex || (Array.isArray(s.ex) && s.ex.length && s.ex.every((x) => own(EX, x)))), breath, sit, rest: mins }, stage = (s) => { optional(s, 'bell', bell); optional(s, 'turn', (v) => Number.isInteger(v) && v >= 0); optional(s, 'custom', obj); if (s.custom) counts(s.custom); return own(STAGE, s.t) && STAGE[s.t](s); };
+  for (const k in DEFAULTS) if (obj(DEFAULTS[k]) && !obj(o[k])) { o[k] = clone(DEFAULTS[k]); lost++; } for (const k in DEFAULTS.settings) if (!fits(k, o.settings[k])) { o.settings[k] = DEFAULTS.settings[k]; lost++; }
+  o.hist = keep(o.hist, (h) => within(h.t, 1, 8e15) && within(h.sec, 1, 86400)); for (const h of o.hist) { label(h, 'Practice'); if (!obj(h.by)) h.by = {}; prune(h.by, (k, v) => within(v, 0, 86400)); for (const k of ['areas', 'routines', 'kinds']) optional(h, k, (l) => Array.isArray(l) && l.every(word)); optional(h, 'felt', (v) => [-1, 0, 1].includes(v)); }
+  o.routines = keep(o.routines, (r) => { const n = r.items?.length; r.items = keep(r.items, move); label(r, 'My routine'); optional(r, 'trans', pause); optional(r, 'prep', pause); return r.items.length || n === 0; });
+  o.flows = keep(o.flows, (f) => { f.stages = keep(f.stages, stage); label(f, 'My session'); mix(f); optional(f, 'sleep', (v) => typeof v === 'boolean'); return f.stages.length; });
+  o.sits = keep(o.sits, (p) => { label(p, 'My preset'); mix(p); optional(p, 'bell', bell); optional(p, 'prep', pause); return sit(p); }); o.mixes = keep(o.mixes, (m) => { label(m, 'My mix'); if (obj(m.shape)) shape(m.shape); else delete m.shape; return obj(m.layers) && Object.keys(layers(m.layers)).length; });
+  const REF = { r: word, f: word, p: word, x: (v) => own(EX, v), s: (v) => own(MEDITATIONS, v), b: (v) => v === 'custom' || own(PATTERNS, v) }; o.favs = [...new Set(Array.isArray(o.favs) ? o.favs : [])].filter((i) => typeof i === 'string' && i[1] === ':' && own(REF, i[0]) && REF[i[0]](i.slice(2)));
+  layers(o.mix); shape(o.shape); counts(o.custom); prune(o.turns, (k, v) => Number.isInteger(v) && v >= 0); optional(o.seen, 'backup', (v) => within(v, 1, 8e15)); if (!sit(o.sit) || !bell(o.sit.bell) || !pause(o.sit.prep)) { o.sit = clone(DEFAULTS.sit); lost++; } if (!breath(o.breath)) { o.breath = clone(DEFAULTS.breath); lost++; }
+  const g = o.prog; if (typeof g.active !== 'string') g.active = ''; g.paused = g.paused === true; if (!obj(g.at)) g.at = {}; prune(g.at, (k, v) => obj(v) && Number.isInteger(v.n) && v.n >= 0); for (const k in g.at) if (typeof g.at[k].done !== 'string') g.at[k].done = '';
   return lost;
 }
 

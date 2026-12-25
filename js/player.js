@@ -23,11 +23,11 @@ let P = null; // the live player
 export const active = () => P;
 export const calm = () => S.settings.motion === 'reduce' || (S.settings.motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 const LIVE = 'still.live';
-const cutOff = () => { try { return JSON.parse(localStorage.getItem(LIVE)); } catch { return null; } };
+const cutOff = () => { try { const l = JSON.parse(localStorage.getItem(LIVE)); return Array.isArray(l.session.stages) && [l.pos, l.total, l.at, ...Object.values(l.credit)].every(Number.isFinite) ? l : null; } catch { return null; } };
 export const unfinished = () => { const l = cutOff(); return l && Date.now() - l.at < 3 * 3600e3 && l.pos > 15 && l.pos < l.total - 15 ? l : null; };
 export const forget = () => localStorage.removeItem(LIVE);
 /** A session that was cut off and will not be picked up again still counts for the time it ran. Returns the seconds kept. */
-export function settle() { const l = cutOff(); if (P || !l) return 0; forget(); const r = l.credit && l.session?.stages ? record(l.session, l.credit, l.total, l.at) : {}; return r.entry ? r.sec : 0; }
+export function settle() { const l = cutOff(); if (P || !l) return 0; forget(); const r = record(l.session, l.credit, l.total, l.at); return r.entry ? r.sec : 0; }
 /** Writes what was done into the history, on the day it was done; less than 45 seconds is not kept. */
 function record(session, credit, total, at) {
   const sec = Math.round(sum(credit)), r = { sec }; if (sec < 45) return r; r.entry = { id: uid(), t: at, sec, name: session.name, by: Object.fromEntries(Object.entries(credit).filter((x) => x[1] >= 1).map(([k, v]) => [k, Math.round(v)])), ...about(session.stages, credit) }; S.hist.push(r.entry); S.hist.sort((a, b) => a.t - b.t);
