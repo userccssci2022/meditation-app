@@ -3,7 +3,7 @@ import { icon } from './scenes.js';
 import { place, Place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
 import { guide, WORDS } from './guide.js';
-import { EXERCISES, EX, ROUTINES, AREAS } from './data/exercises.js';
+import { EXERCISES, EX, sideCue, ROUTINES, AREAS } from './data/exercises.js';
 import { MEDITATIONS, PATTERNS, SOUNDS, MIXES, FLOWS, customPhases } from './data/sessions.js';
 import { PROGRAMMES, programme } from './data/programmes.js';
 import { DAYS, calendarFile, isTime } from './remind.js';
@@ -132,11 +132,11 @@ export const routineView = {
 };
 export function exerciseSheet(id) {
   const e = EX[id]; let left = false, mode = 'demo', fig = null; const n = (l) => `<ul>${l.map((x) => `<li>${x}</li>`).join('')}</ul>`;
-  const run = () => { fig.setMirror(left); fig.stop(); if (mode === 'start') fig.frame(0); else if (mode === 'end' && !e.flow) fig.frame(fig.J.length - 1); else if (calm()) fig.frame(fig.J.length - 1); else fig.play('demo'); };
+  const run = () => { const c = $('#cue'); if (c) c.textContent = sideCue(e, left); fig.setMirror(left); fig.stop(); if (mode === 'start') fig.frame(0); else if (mode === 'end' && !e.flow) fig.frame(fig.J.length - 1); else if (calm()) fig.frame(fig.J.length - 1); else fig.play('demo'); };
   sheet({ label: e.name, tall: true, onClose: () => fig?.stop(),
     render: () => `${room('', 'exfig')}<div class="figctl">${choice('mode', [['start', 'Start'], ['demo', 'Movement'], ...(e.flow ? [] : [['end', 'Hold']])], mode)}${e.sides === 2 ? choice('side', [['r', 'Right'], ['l', 'Left']], left ? 'l' : 'r') : ''}</div>
       <div class="exhead"><div><h2>${e.name}</h2><p class="lead">${e.target}</p></div>${heart('x:' + id)}</div>
-      <p class="facts"><span>${secs(e.d)}${e.sides === 2 ? ' each side' : ''}</span><span>${e.flow ? 'Slow, continuous movement' : 'Still hold'}</span></p>
+      <p class="facts"><span>${secs(e.d)}${e.sides === 2 ? ' each side' : ''}</span><span>${e.flow ? 'Slow, continuous movement' : 'Still hold'}</span>${e.sides === 2 ? `<span id="cue">${sideCue(e, left)}</span>` : ''}</p>
       <h4>Starting position</h4><p>${e.start}</p><h4>Movement</h4><ol>${e.steps.map((x) => `<li>${x}</li>`).join('')}</ol><h4>Breath</h4><p>${e.breath}</p><h4>Make it easier</h4>${n(e.easier)}<h4>Common mistakes</h4>${n(e.mistakes)}<h4>Take care</h4><p>${e.safety}</p>
       <button class="btn" data-a="now">Do this now<em>${secs(e.d * e.sides)}</em></button><button class="btn ghost" data-a="add">Add to a routine</button>`,
     mount: (b) => { fig?.stop(); fig = new Figure($('#exfig', b), id); $('.room', b).classList.toggle('mat0', (fig.spec.props || []).some((p) => p[0] === 'topmat')); run(); },

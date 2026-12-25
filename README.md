@@ -67,6 +67,7 @@ If you change a spoken line and don't re-record it, that line uses the phone's o
 
 ```
 node tests/engine.test.mjs           # timing of every routine, sitting and pattern
+node tests/figure.test.mjs           # every movement: nothing through the floor, planted feet stay put
 node tests/e2e.js [part,part]        # drives every screen, timer and saved item
 node tests/audio.js <outdir>         # records and measures what the sound engine really plays
 node tests/engine-audio.js            # all layers at full, a locked phone, the sleep timer, both voices
@@ -75,7 +76,7 @@ node tests/cover.js                  # every button on Today, at four sizes and 
 node tests/shots.js <outdir> dark 375 667
 ```
 
-All but the first need Playwright with Chromium. GitHub runs the timing, screen, layout and offline tests on every pull request and on `main`; the ones that measure sound are left to run by hand.
+All but the first two need Playwright with Chromium. GitHub runs the timing, figure, screen, layout and offline tests on every pull request and on `main`; the ones that measure sound are left to run by hand.
 
 ## Care
 
