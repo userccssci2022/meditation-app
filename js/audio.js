@@ -1,30 +1,31 @@
 // Sound engine. Everything runs through one AudioContext:
 //   ambience layers → drift → ambience bus → duck → under ┐
 //   voice bus ─────────────────────────────────────┼→ master → limiter → out
-//   bells & breath cues ───────────────────────────┘
+//   bells · breath cues ───────────────────────────┘
 // Recorded layers are never simply looped. Each has several half-minute chapters that play in a shuffled order, each entered at
 // a random place, with equal-power crossfades scheduled on the audio clock. Only two chapters per layer are held in memory.
 import { hash } from './hash.js';
 import { plain } from './data/scripts.js';
 import { S } from './store.js';
+import { note } from './diary.js';
 
 const BASE = new URL('../audio/', import.meta.url).href;
 // chapters, crossfade, speed variation, sample rate kept in memory
 const RECORDED = { rain: [5, 5, .03, 32000], ocean: [8, 6, .04, 24000], forest: [8, 6, .012, 32000], stream: [5, 5, .03, 32000], fire: [6, 4, .02, 32000], wind: [5, 7, .05, 24000], garden: [8, 5, .02, 32000], night: [6, 6, .01, 24000], pads: [7, 9, 0, 24000] };
 const TRIM = { rain: 1.3, ocean: .95, forest: 1.05, stream: 1.2, fire: 1.15, wind: .95, garden: 1.05, bowls: .62, brown: .46, pink: .33, pads: 1.35, night: 1.25, thunder: .85 }, THUNDER = 6;
-const FAR = 45 * 60; // how much sound is queued before the screen locks, in case the page is put to sleep
+const FAR = 45 * 60; // how much sound is queued before the screen locks, in case the page is put to sleep: at least this much, and to the end of a session or a sleep timer
 const rnd = (a, b) => a + Math.random() * (b - a);
 const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-let ctx = null, g = null, wanted = false, status = 'idle';
+let ctx = null, g = null, wanted = false, status = 'idle', stale = false, mending = null; // stale: it stopped, and asking it to go on did not help
 const buffers = new Map(), loading = new Map(), layers = new Map();
 const listeners = new Set();
 const VOICES = { studio: 'voice', studio2: 'voice2' }, index = { voice: {}, voice2: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
 const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
 export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
-const setStatus = (s) => { if (s !== status) { status = s; listeners.forEach((f) => f(s)); } };
-export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], mb: [...layers.values()].flatMap((l) => l.hold).concat([...buffers.values()], Object.values(noiseCache)).reduce((a, b) => a + b.length * b.numberOfChannels * 4 / 1048576, 0), queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
+const setStatus = (s) => { if (s !== status) { status = s; if (s !== 'idle') stale = s === 'blocked'; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
+export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], get mb() { return [...new Set([...layers.values()].flatMap((l) => [...l.hold, ...l.plan.map((p) => p[1].buffer)]).concat([...buffers.values()], Object.values(noiseCache)))].reduce((a, b) => a + (b ? b.length * b.numberOfChannels * 4 / 1048576 : 0), 0); }, queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
 export const context = () => ctx;
 export const tap = () => g?.limiter;
 
@@ -33,13 +34,13 @@ function build() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
   ctx = new AC({ latencyHint: 'playback' });
   const n = (v = 1) => { const x = ctx.createGain(); x.gain.value = v; return x; };
-  g = { master: n(S.settings.master), amb: n(1), duck: n(1), under: n(1), voice: n(1), bell: n(1), send: n(1), sleep: n(1), limiter: ctx.createDynamicsCompressor() };
+  g = { master: n(S.settings.master), amb: n(1), duck: n(1), under: n(1), voice: n(1), bell: n(S.settings.chimeVol), hall: n(.25), cue: n(S.settings.chimeVol), send: n(1), sleep: n(1), limiter: ctx.createDynamicsCompressor() };
   Object.assign(g.limiter.threshold, { value: -8 }); g.limiter.knee.value = 6; g.limiter.ratio.value = 12; g.limiter.attack.value = .004; g.limiter.release.value = .22;
   const rev = ctx.createConvolver(); rev.buffer = impulse(3.4); const revOut = n(.5);
-  g.amb.connect(g.duck); g.duck.connect(g.under); g.under.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master);
+  g.amb.connect(g.duck); g.duck.connect(g.under); g.under.connect(g.sleep); g.sleep.connect(g.master); g.voice.connect(g.master); g.bell.connect(g.master); g.bell.connect(g.hall); g.hall.connect(g.send); g.cue.connect(g.master);
   g.send.connect(rev); rev.connect(revOut); revOut.connect(g.duck);
   g.master.connect(g.limiter); g.limiter.connect(ctx.destination);
-  ctx.onstatechange = () => { if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
+  ctx.onstatechange = () => { note('sound ' + ctx.state); if (ctx.state === 'running') setStatus('running'); else if (ctx.state === 'interrupted' && wanted) setTimeout(() => { if (ctx.state === 'interrupted' && !document.hidden) ctx.resume().catch(() => {}); }, 400); }; // iOS: a call or Siri
   return ctx;
 }
 function impulse(sec) {
@@ -51,24 +52,27 @@ function impulse(sec) {
 // ---- lifecycle and interruption recovery ---------------------------------
 export function unlock() { // call from a tap
   if (!ctx) build(); if (!ctx) return null;
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (stale) restore(); else if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
 let lastT = 0, stuck = 0;
 setInterval(() => {
   if (!ctx || !wanted || document.hidden) { stuck = 0; lastT = ctx?.currentTime || 0; return; }
   if (ctx.state === 'running' && ctx.currentTime > lastT) { stuck = 0; setStatus('running'); }
-  else { stuck++; if (stuck === 1) ctx.resume().catch(() => {}); if (stuck >= 2) setStatus('blocked'); }
+  else { stuck++; if (stuck === 1) ctx.resume().catch(() => {}); if (stuck >= (lastT ? 2 : 4)) setStatus('blocked'); } // wireless headphones can take a while to begin
   lastT = ctx.currentTime;
 }, 900);
-export async function restore() { // after a call, Siri or another app took the audio session
+/** After a call, Siri or another app took the audio session, and only from a tap. */
+export const restore = () => mending ||= mend().finally(() => { mending = null; });
+export const mended = () => mending;
+async function mend() {
   if (!ctx) return unlock();
-  const t0 = ctx.currentTime; try { await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 500))]); } catch {}
-  await new Promise((r) => setTimeout(r, 160));
+  const t0 = ctx.currentTime, nap = (ms) => new Promise((r) => setTimeout(r, ms)), go = () => Promise.race([ctx.resume(), nap(500)]).catch(() => {}); // iOS may leave the question open for ever
+  await go(); await nap(160); if (!wanted) return ctx;
   if (ctx.state === 'running' && ctx.currentTime > t0) { setStatus('running'); keepAlive(true); return ctx; }
   const old = ctx, mix = Object.fromEntries([...layers].map(([k, l]) => [k, l.level])); layers.forEach((l) => l.kill()); layers.clear();
-  try { old.onstatechange = null; old.close(); } catch {}
-  const left = sleepAt ? sleepAt - t0 : 0; build(); try { await ctx.resume(); } catch {} setMix(mix, 1); if (left > 0) sleepIn(left); keepAlive(true); stuck = 0; return ctx;
+  try { old.onstatechange = null; old.close(); } catch {} note('sound made again');
+  const left = sleepAt ? sleepAt - t0 : 0, need = until - t0; build(); stale = false; stuck = 0; await go(); setMix(mix, 1); if (left > 0) sleepIn(left, sleepFade); reach(need); keepAlive(true); setStatus('idle'); return ctx;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 document.addEventListener('pointerdown', () => { if (ctx && wanted && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true });
@@ -82,12 +86,12 @@ export function keepAlive(on) {
     const n = 8000, v = new DataView(new ArrayBuffer(44 + n * 2)), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
     for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, i % 2 ? 1 : -1, true);
-    keep = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); keep.loop = true; keep.setAttribute('playsinline', '');
+    keep = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); keep.loop = true; keep.setAttribute('playsinline', ''); keep.onpause = () => { if (wanted) note('silent track paused by the phone'); };
   }
   keep.play().catch(() => {});
 }
 let holdSession = false;
-const refresh = () => { wanted = holdSession || layers.size > 0; keepAlive(wanted); if (!wanted) setStatus('idle'); };
+const refresh = () => { wanted = holdSession || layers.size > 0; keepAlive(wanted); if (!wanted) setStatus('idle'); dispatchEvent(new Event('still:mix')); };
 export const sessionAudio = (on) => { holdSession = on; refresh(); };
 
 const decoders = {};
@@ -138,8 +142,8 @@ class Layer {
   rotate() { if (this.turning || this.dead || this.hold.length < 2 && !this.fresh) { this.fresh = true; return; } this.turning = true; this.chapter().then((b) => { if (!this.dead) { this.hold.push(b); if (this.hold.length > 2) this.hold.shift(); this.played = Math.max(0, (this.played ?? 0) - 1); } }).catch(() => {}).finally(() => { this.turning = false; }); }
   track(n) { this.nodes.add(n); n.onended = () => { this.nodes.delete(n); try { n.disconnect(); } catch {} }; return n; }
   pump() {
-    if (!this.ready || this.dead) return; const now = ctx.currentTime, hid = document.hidden, ahead = now + (hid ? FAR : 32), near = now + (hid ? 240 : 32), life = this.form.life;
-    if (this.next < now - .2) this.next = now + .05;
+    if (!this.ready || this.dead) return; const now = ctx.currentTime, hid = document.hidden, ahead = hid ? Math.max(now + FAR, sleepAt, until) : now + 32, near = now + (hid ? 240 : 32), life = this.form.life;
+    if (this.next < now - .2) this.next = now + .05; this.plan = this.plan.filter((p) => p[0] > now - 60); // what has ended can go: a played recording is about 4 MB
     // slow, irregular swell so nothing sits perfectly still
     if (now > this.nextDrift) { const still = this.id === 'brown' || this.id === 'pink', k = life * (still ? .16 : .56); this.drift.gain.setTargetAtTime(rnd(1 - k, 1 + k * .28), now, 5); this.nextDrift = now + rnd(9, 20) * (1.4 - life * .8); }
     if (RECORDED[this.id]) while (this.next < ahead) this.passage();
@@ -157,7 +161,7 @@ class Layer {
     const [, xf, vary] = RECORDED[this.id], i = this.hold.length > 1 ? (this.pi = ((this.pi ?? 1) + 1) % 2) : 0, buf = this.hold[i], t = this.next, rate = rnd(1 - vary, 1 + vary), d = buf.duration / rate, seg = Math.min(d - .15, Math.max(xf * 2.4, d * rnd(.74, .97))), off = rnd(0, Math.max(0, d - seg - .1)) * rate;
     const s = this.track(ctx.createBufferSource()), a = ctx.createGain(); s.buffer = buf; s.playbackRate.value = rate;
     a.gain.setValueAtTime(0, t); a.gain.setValueCurveAtTime(UP, t, xf); a.gain.setValueCurveAtTime(DOWN, t + seg - xf, xf - .01);
-    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf; this.plan = this.plan.filter((p) => p[0] > ctx.currentTime - 60); this.plan.push([t, s]); if (!document.hidden) this.rotate();
+    s.connect(a); a.connect(this.drift); s.start(t, off); s.stop(t + seg + .05); this.next = t + seg - xf; this.plan.push([t, s]); if (!document.hidden) this.rotate();
   }
   roll() { const s = this.track(ctx.createBufferSource()), a = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain(), t = this.next, r = rnd(.82, 1.04); s.buffer = this.hold[Math.floor(Math.random() * this.hold.length)]; s.playbackRate.value = r; a.gain.value = rnd(.45, 1); if (p.pan) p.pan.value = rnd(-.45, .45); s.connect(a); a.connect(p); p.connect(this.drift); s.start(t); this.plan.push([t, s]); this.next = t + s.buffer.duration / r + rnd(6, 46) * (1.7 - this.form.life * 1.4); if (!document.hidden) this.chapter().then((b) => { if (!this.dead) { this.hold.push(b); if (this.hold.length > 2) this.hold.shift(); } }).catch(() => {}); }
   strike(t) {
@@ -199,13 +203,20 @@ function knock(t, v, out, send, track = (n) => n) {
 /** Many layers together would hit the limiter, so the whole ambience steps back as it fills up. */
 function headroom() { if (!g) return; let p = 0; layers.forEach((l) => { p += (l.gainFor(l.level) * (l.id === 'pink' || l.id === 'brown' ? 2 : 1)) ** 2; }); g.amb.gain.setTargetAtTime(p > 1.6 ? Math.pow(1.6 / p, .42) : 1, ctx.currentTime, .5); }
 export const setShape = (id) => { layers.get(id)?.shape(); headroom(); };
-/** The fade is written on the audio clock, so it still happens when the page itself has been put to sleep. */
-let sleepAt = 0;
-export function sleepIn(sec) { if (!g) return; const p = g.sleep.gain, now = ctx.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(1, now + .5); sleepAt = 0; if (sec) { sleepAt = now + sec; const f = Math.min(45, sec / 3); p.setValueAtTime(1, sleepAt - f); p.linearRampToValueAtTime(.0001, sleepAt); } }
+/** Silence in `sec` seconds; the fade takes the last `fade` of them. It is written on the audio clock, so it still happens when the page itself has been put to sleep. */
+let sleepAt = 0, sleepFade = 0, until = 0;
+export function sleepIn(sec, fade = Math.min(45, sec / 3)) {
+  if (!g) return; const p = g.sleep.gain, now = ctx.currentTime, end = now + sec, at = (t) => Math.max(.0001, Math.min(1, (end - t) / fade)), rise = p.value < .9 ? 2.5 : .5; sleepAt = end; sleepFade = fade;
+  p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(at(now + rise), now + rise); if (sec - fade > rise) p.setValueAtTime(1, end - fade); p.linearRampToValueAtTime(.0001, end);
+}
+/** Takes the fade back. Sound that goes on comes up gently. With `wait`, sound that is being stopped is let go first, or it would swell on its way out. */
+export function sleepOff(wait = 0) { if (!g) return; const p = g.sleep.gain, now = ctx.currentTime; sleepAt = 0; if (p.value > .999) { p.cancelScheduledValues(now); p.setValueAtTime(1, now); return; } p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); if (wait) p.setValueAtTime(1, now + wait); else p.linearRampToValueAtTime(1, now + 2.5); }
+/** A session says for how long it will want sound, so that enough is queued if the phone is locked. */
+export const reach = (sec) => { until = sec > 0 && ctx ? ctx.currentTime + sec : 0; };
 document.addEventListener('visibilitychange', () => { if (!ctx) return; layers.forEach((l) => { if (!document.hidden) l.wake(); l.pump(); }); });
 export function setLevel(id, v, fade = .25) {
   if (!unlock()) return; const l = layers.get(id);
-  if (v <= .005) { if (l) { layers.delete(id); l.stop(Math.max(fade, 1.2)); } } else if (l) l.setLevel(v, fade); else layers.set(id, new Layer(id, v)); headroom();
+  if (v <= .005) { if (l) { layers.delete(id); l.stop(Math.max(fade, 1.2)); } } else if (l) l.setLevel(v, fade); else { if (!sleepAt && g.sleep.gain.value < .999) sleepOff(); layers.set(id, new Layer(id, v)); } headroom();
   refresh();
 }
 export function setMix(mix, fade = 2) { for (const id of [...layers.keys()]) if (!(mix[id] > .005)) setLevel(id, 0, fade); for (const id in mix) if (mix[id] > .005) setLevel(id, mix[id], fade); }
@@ -217,11 +228,13 @@ export function setMaster(v) { if (g) g.master.gain.setTargetAtTime(v, ctx.curre
 // ---- bells and cues --------------------------------------------------------
 export const CHIMES = [['bowl', 'Deep bowl'], ['bright', 'Small bowl'], ['temple', 'Temple bell'], ['glass', 'Glass chimes'], ['wood', 'Wood block'], ['none', 'Silence']];
 export const loadBells = () => ctx && Promise.all([load('ambient/bowl-low.mp3'), load('ambient/bowl-high.mp3')]).catch(() => {});
-const partials = (t, list, out, made) => list.forEach(([f, a, d, dl = 0]) => { const o = ctx.createOscillator(), e = ctx.createGain(); o.frequency.value = f; e.gain.setValueAtTime(0, t + dl); e.gain.linearRampToValueAtTime(a, t + dl + .008); e.gain.exponentialRampToValueAtTime(.0001, t + dl + d); o.connect(e); e.connect(out); o.start(t + dl); o.stop(t + dl + d + .05); made.push(o); });
+const partials = (t, list, out, made, c = ctx) => list.forEach(([f, a, d, dl = 0]) => { const o = c.createOscillator(), e = c.createGain(); o.frequency.value = f; e.gain.setValueAtTime(0, t + dl); e.gain.linearRampToValueAtTime(a, t + dl + .008); e.gain.exponentialRampToValueAtTime(.0001, t + dl + d); o.connect(e); e.connect(out); o.start(t + dl); o.stop(t + dl + d + .05); made.push(o); });
+/** The volume of bells and cues sits on their buses, so moving the slider also reaches a bell that is already waiting. */
+export const setChimeVol = (v) => { if (g) for (const b of [g.bell, g.cue]) b.gain.setTargetAtTime(v, ctx.currentTime, .05); };
 /** Schedules a bell on the audio clock. kind: a chime name, 'interval' or 'tick'. Returns {at, cancel()} */
 export function bell(kind = 'bowl', delay = 0, vol = 1) {
   if (!ctx || kind === 'none') return null;
-  const t = ctx.currentTime + Math.max(.02, delay), out = ctx.createGain(), made = []; out.gain.value = vol * S.settings.chimeVol; out.connect(g.bell); const sd = ctx.createGain(); sd.gain.value = .25; out.connect(sd); sd.connect(g.send);
+  const t = ctx.currentTime + Math.max(.02, delay), out = ctx.createGain(), made = []; out.gain.value = vol; out.connect(g.bell);
   const sample = (name, rate, v, dl = 0) => { const b = buffers.get(`ambient/${name}.mp3`); if (!b) return partials(t + dl, name === 'bowl-low' ? [[230, .22, 7], [231, .1, 7], [634, .09, 5], [1190, .03, 3]] : [[540, .14, 5], [541.6, .07, 5], [1490, .04, 3]], out, made); const s = ctx.createBufferSource(), a = ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; a.gain.value = v; s.connect(a); a.connect(out); s.start(t + dl); made.push(s); };
   if (kind === 'bowl') { sample('bowl-low', 1, .75); sample('bowl-high', .75, .16, .02); }
   if (kind === 'bright') sample('bowl-high', 1, .6);
@@ -232,12 +245,29 @@ export function bell(kind = 'bowl', delay = 0, vol = 1) {
   if (kind === 'tick') sample('bowl-high', 1.5, .13);
   return { at: t, cancel() { if (ctx.currentTime < t) made.forEach((n) => { try { n.stop(); } catch {} }); out.disconnect(); } };
 }
-/** Breath cue for one phase. style 'bowl': a soft struck tone. 'air': a breath of filtered noise that lasts the whole phase. */
-export function breathCue(style, phase, dur, delay = 0) {
-  if (!ctx || style === 'off' || phase === 'hold' || phase === 'rest') return null; const t = ctx.currentTime + Math.max(.02, delay), up = phase !== 'out', made = [], out = ctx.createGain(); out.gain.value = S.settings.chimeVol; out.connect(g.bell);
-  if (style === 'bowl') { const f = up ? (phase === 'sip' ? 594 : 528) : 330; partials(t, [[f, .085, up ? 3.2 : 5.5], [f * 1.004, .045, up ? 3.2 : 5.5], [f * 2.76, .02, 1.8], [f * 5.4, .004, 1]], out, made); }
-  else { const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), a = ctx.createGain(), pk = up ? .55 : .5; s.buffer = noise('pink'); s.loop = true; bp.type = 'bandpass'; bp.Q.value = .9; bp.frequency.setValueAtTime(up ? 420 : 1000, t); bp.frequency.linearRampToValueAtTime(up ? 1250 : 340, t + dur); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(pk, t + dur * (up ? .6 : .22)); a.gain.linearRampToValueAtTime(0, t + dur * .98); s.connect(bp); bp.connect(a); a.connect(out); s.start(t, rnd(0, 5)); s.stop(t + dur); made.push(s); }
-  return { at: t, cancel() { made.forEach((n) => { try { n.stop(); } catch {} }); out.disconnect(); } };
+/** Draws the cue for one phase. style 'bowl': a soft struck tone. 'air': a breath of filtered noise that lasts the whole phase. */
+function cue(c, style, phase, dur, t, out, made = []) {
+  if (phase === 'hold' || phase === 'rest') return made; const up = phase !== 'out';
+  if (style === 'bowl') { const f = up ? (phase === 'sip' ? 594 : 528) : 330; partials(t, [[f, .085, up ? 3.2 : 5.5], [f * 1.004, .045, up ? 3.2 : 5.5], [f * 2.76, .02, 1.8], [f * 5.4, .004, 1]], out, made, c); }
+  else { const s = c.createBufferSource(), bp = c.createBiquadFilter(), a = c.createGain(), pk = up ? .55 : .5; s.buffer = noise('pink'); s.loop = true; bp.type = 'bandpass'; bp.Q.value = .9; bp.frequency.setValueAtTime(up ? 420 : 1000, t); bp.frequency.linearRampToValueAtTime(up ? 1250 : 340, t + dur); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(pk, t + dur * (up ? .6 : .22)); a.gain.linearRampToValueAtTime(0, t + dur * .98); s.connect(bp); bp.connect(a); a.connect(out); s.start(t, rnd(0, 5)); s.stop(t + dur); made.push(s); }
+  return made;
+}
+export function breathCue(style, phase, dur, delay = 0) { if (ctx && style !== 'off') cue(ctx, style, phase, dur, ctx.currentTime + Math.max(.02, delay), g.cue); }
+/** One round of a breathing pattern as a buffer that loops without a seam: what is still ringing from the round before is already in it. */
+const rounds = new Map(), TAIL = 5.6;
+function breathRound(style, phases) {
+  const key = [style, ctx.sampleRate, ...phases.flat()].join(); if (rounds.has(key)) return rounds.get(key); const cyc = phases.reduce((a, p) => a + p[1], 0), n = 1 + Math.ceil(TAIL / cyc), r = ctx.sampleRate, len = Math.round(cyc * r), o = new OfflineAudioContext(1, len * n, r);
+  for (let i = 0; i < n; i++) { let t = i * cyc; for (const [k, d] of phases) { cue(o, style, k, d, t, o.destination); t += d; } }
+  const p = o.startRendering().then((b) => { const one = o.createBuffer(1, len, r); one.getChannelData(0).set(b.getChannelData(0).subarray(len * (n - 1))); return one; }); if (rounds.size > 5) rounds.clear(); rounds.set(key, p); return p;
+}
+export const readyBreath = async (style, phases) => { try { if (ctx && style !== 'off') await breathRound(style, phases); } catch {} };
+/** The cues of a whole breathing stage of `dur` seconds, picked up `from` seconds in (negative: it starts that much later). They loop on the audio clock, so they go on when the phone is locked. */
+export function breathLoop(style, phases, from, dur) {
+  const q = { off: false, cancel() { q.off = true; if (q.src) { q.gain.gain.cancelScheduledValues(0); q.gain.gain.setTargetAtTime(0, ctx.currentTime, .03); try { q.src.stop(ctx.currentTime + .2); } catch {} } } }, c = ctx; if (!c || style === 'off') return q; const zero = c.currentTime - from, cyc = phases.reduce((a, p) => a + p[1], 0);
+  breathRound(style, phases).then((b) => {
+    const t = Math.max(zero, c.currentTime + .02), u = t - zero; if (q.off || c !== ctx || u > dur - .1) return; const s = q.src = c.createBufferSource(), a = q.gain = c.createGain(); s.buffer = b; s.loop = true;
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(1, t + .012); a.gain.setValueAtTime(1, zero + dur - .06); a.gain.linearRampToValueAtTime(0, zero + dur - .01); s.connect(a); a.connect(g.cue); s.start(t, u % cyc); s.stop(zero + dur); q.at = t;
+  }).catch(() => {}); return q;
 }
 
 // ---- voice -----------------------------------------------------------------
@@ -275,9 +305,11 @@ export function queueVoice(text, delay) {
   return q;
 }
 export const midLine = () => !!ctx && [...queued].some((q) => q.ok && ctx.currentTime >= q.t && ctx.currentTime < q.end);
-export function clearVoice() {
-  if (!queued.size) return; const now = ctx?.currentTime || 0; queued.forEach((q) => { q.off = true; if (q.src) { q.gain.gain.setTargetAtTime(0, now, .04); try { q.src.stop(now + .25); } catch {} } }); queued.clear();
-  if (g) { const p = g.under.gain; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(1, now, .6); }
+/** Takes back the lines still waiting. One that is being spoken is cut too, unless `spare` is set. */
+export function clearVoice(spare) {
+  if (!queued.size) return; const now = ctx?.currentTime || 0; let end = 0;
+  queued.forEach((q) => { if (spare && q.ok && q.t <= now && q.end > now) { end = q.end; return; } q.off = true; queued.delete(q); if (q.src) { q.gain.gain.setTargetAtTime(0, now, .04); try { q.src.stop(now + .25); } catch {} } });
+  if (g) { const p = g.under.gain; p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.setTargetAtTime(1, Math.max(now, end), .6); }
 }
 export function hush(quick) {
   if (!current) return; const c = current; current = null;

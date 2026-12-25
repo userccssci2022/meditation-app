@@ -1,7 +1,7 @@
 // Jointed figure used for every movement illustration.
 // Angles are world-space degrees: 0 = up, 90 = right (the way a side-view figure faces), 180 = down.
-// N = near side / the figure's right in a front view (viewer's left). F = the other side.
-// One-sided exercises are authored for the right side; the left side is the mirror image.
+// N = near side / the figure's right in a front view (viewer's left). F = the other side. Seen from the back, N is the figure's left.
+// One-sided exercises are authored for the right side, the one the exercise's cue names; the left side is the mirror image.
 import { POSES } from './data/poses.js';
 
 export const VB = { w: 320, h: 260 };
@@ -25,7 +25,7 @@ function ik(root, target, l1, l2, bend) {
 }
 
 const isIK = (x) => x && !Array.isArray(x);
-const DEF = { lo: 0, up: 0, nk: 8, hd: 0, turn: 0, shr: 0, sw: 1, aN: [180, 176, 174], aF: [180, 176, 174], lN: [180, 180, 90], lF: [180, 180, 90], s: {} };
+const DEF = { lo: 0, up: 0, nk: 8, hd: 0, turn: 0, dip: 0, shr: 0, sw: 1, aN: [180, 176, 174], aF: [180, 176, 174], lN: [180, 180, 90], lF: [180, 180, 90], s: {} };
 
 // Solve a pose into joint positions. at = [joint, x, y?]; without y the figure is set down on the ground line.
 function solve(p0, view) {
@@ -42,7 +42,7 @@ function solve(p0, view) {
     const px = [-u[1], u[0]], hx = [-q[1], q[0]]; // screen-right normal of an upright trunk
     const shN = p.shrN ?? p.shr, shF = p.shrF ?? p.shr;
     if (front) { J.shoN = [sb[0] - px[0] * sw + u[0] * shN, sb[1] - px[1] * sw + u[1] * shN]; J.shoF = [sb[0] + px[0] * sw + u[0] * shF, sb[1] + px[1] * sw + u[1] * shF]; }
-    else { const f = (p.pro || 0); J.shoN = add(sb, [px[0] * f + u[0] * p.shr, px[1] * f + u[1] * p.shr]); J.shoF = add(sb, [px[0] * (f + 1), px[1] * (f + 1)]); }
+    else { const f = (p.pro || 0); J.shoN = add(sb, [px[0] * f + u[0] * p.shr, px[1] * f + u[1] * p.shr]); J.shoF = add(sb, [px[0] * (f + 1) + u[0] * p.shr, px[1] * (f + 1) + u[1] * p.shr]); }
     J.hipN = [pel[0] - hx[0] * hw, pel[1] - hx[1] * hw]; J.hipF = [pel[0] + hx[0] * hw, pel[1] + hx[1] * hw];
     for (const k of (isIK(p.lN) && String(p.lN.to).endsWith('F') ? ['F', 'N'] : ['N', 'F'])) {
       let l = p['l' + k];
@@ -77,7 +77,7 @@ function solve(p0, view) {
 
 function blend(a0, b0, t, view, A, B) {
   const a = { ...DEF, ...a0 }, b = { ...DEF, ...b0 }, o = { s: {} };
-  for (const k of ['lo', 'up', 'nk', 'hd', 'turn', 'shr', 'sw']) o[k] = lerp(a[k], b[k], t);
+  for (const k of ['lo', 'up', 'nk', 'hd', 'turn', 'dip', 'shr', 'sw']) o[k] = lerp(a[k], b[k], t);
   if (a.pro || b.pro) o.pro = lerp(a.pro || 0, b.pro || 0, t);
   for (const k of ['shrN', 'shrF']) if (a[k] !== undefined || b[k] !== undefined) o[k] = lerp(a[k] ?? a.shr, b[k] ?? b.shr, t);
   for (const k of new Set([...Object.keys(a.s), ...Object.keys(b.s)])) o.s[k] = lerp(a.s[k] ?? (k.startsWith('ft') && view !== 'side' ? .62 : 1), b.s[k] ?? (k.startsWith('ft') && view !== 'side' ? .62 : 1), t);
@@ -180,11 +180,11 @@ function parts(J, view, spec) {
     if (!side) glow('s', line([J.shoN, add(J.nb, [-u[0] * 2, -u[1] * 2]), J.shoF], 10), P.sho);
   };
   const neckHead = () => {
-    const h = dir(J.p.hd), fwd = [-h[1], h[0]], c = J.hd, back = view === 'back', t = back ? 0 : J.turn + (side ? 1 : 0);
+    const h = dir(J.p.hd), fwd = [-h[1], h[0]], c = J.hd, back = view === 'back', t = back ? 0 : J.turn + (side ? 1 : 0), dip = side || back ? 0 : J.p.dip; // dip: chin lowered, 0..1
     const nl = line([add(J.nb, dir(J.p.up, -3)), J.nk, add(J.hd, dir(J.p.hd, -4))], 5);
     if (side || back) add1('skin', tube(nl, P.neck.map(([u, w]) => [u * 2, w])));
     glow('n', nl, [[0, 6.2], [2, 5]]);
-    const bun = add(c, [h[0] * (side ? 7 : 14) - fwd[0] * t * (side ? 12.5 : 7), h[1] * (side ? 7 : 14) - fwd[1] * t * (side ? 12.5 : 7)]);
+    const bun = add(c, [h[0] * (side ? 7 : 14 - dip * 3) - fwd[0] * t * (side ? 12.5 : 7), h[1] * (side ? 7 : 14 - dip * 3) - fwd[1] * t * (side ? 12.5 : 7)]);
     add1('hair', ell(bun, 5.2, 5.2, 0));
     const head = (cls, dx, dy, rx, ry) => add1(cls, ell(add(c, [fwd[0] * dx + h[0] * dy, fwd[1] * dx + h[1] * dy]), rx, ry, J.p.hd));
     if (back) { head('hair', 0, -.4, 10.9, 12.4); return; }
@@ -193,7 +193,7 @@ function parts(J, view, spec) {
       const q = (x, y) => { const p = add(c, [fwd[0] * x + h[0] * y, fwd[1] * x + h[1] * y]); return `${f1(p[0])} ${f1(p[1])}`; };
       add1('skin', `M${q(1.5, 9.6)}C${q(6.5, 9.4)} ${q(9.3, 6)} ${q(9.4, 2)}L${q(11.6, -1.6)}C${q(11.6, -2.8)} ${q(10, -2.6)} ${q(9.8, -3.2)}C${q(10.2, -6)} ${q(9.6, -9.6)} ${q(6.6, -10.4)}C${q(2, -11.2)} ${q(-4, -8.6)} ${q(-4, -3)}C${q(-3.4, 1.2)} ${q(-1.6, 4.4)} ${q(1.5, 9.6)}Z`);
       add1('ear', ell(add(c, [fwd[0] * -2.4 + h[0] * -1.6, fwd[1] * -2.4 + h[1] * -1.6]), 1.9, 2.8, J.p.hd));
-    } else { head('skin', t * 4.2, -1.6, 9.2 - Math.abs(t) * 1.3, 10.4); }
+    } else { head('skin', t * 4.2, -1.6 - dip * 3.4, 9.2 - Math.abs(t) * 1.3, 10.4 - dip * 1.6); }
   };
   const draw = { aN: () => arm('N'), aF: () => arm('F'), lN: () => leg('N'), lF: () => leg('F'), t: torso, h: neckHead };
   const z = (spec.z || (side ? 'aF lF h t lN aN' : view === 'back' ? 'aF aN h lF lN t' : 'lF lN t h aF aN')).split(' ');
@@ -209,7 +209,8 @@ function props(list, J) {
     if (n === 'stool') return `<g class="prop"><path d="M${x - 22} 193L${x - 27} ${G}M${x + 22} 193L${x + 27} ${G}" class="pl"/><rect x="${x - 29}" y="189" width="58" height="6.5" rx="3"/></g>`;
     if (n === 'wall') { const w = x || Math.max(J.hanN[0], J.hanF[0], J.wriN[0] + 3) + 1; return `<g class="prop"><rect x="${f1(w)}" y="18" width="9" height="${G - 18}" rx="2"/></g>`; }
     if (n === 'wallx') return `<g class="prop"><rect x="${x}" y="18" width="9" height="${G - 18}" rx="2"/></g>`;
-    if (n === 'door') return `<g class="prop"><rect x="${x}" y="22" width="8" height="${G - 22}" rx="2"/><rect x="${y}" y="22" width="8" height="${G - 22}" rx="2"/><rect x="${x}" y="22" width="${y - x + 8}" height="7" rx="2"/></g>`;
+    if (n === 'behind') return `<g class="prop far"><rect x="${x}" y="8" width="${y}" height="${G - 8}" rx="2"/><path d="M${x} ${G - 5}h${y}"/></g>`; // a wall on the figure's far side
+    if (n === 'counter') return `<g class="prop"><rect x="${x + 5}" y="${y}" width="34" height="${G - y}" rx="2"/><rect x="${x}" y="${y}" width="44" height="7" rx="3"/></g>`;
     if (n === 'step') return `<g class="prop"><rect x="${x}" y="${y}" width="52" height="${G - y}" rx="3"/></g>`;
     if (n === 'cushion') return `<g class="prop"><rect x="${x}" y="${y}" width="${q[3] || 40}" height="${q[4] || 12}" rx="${(q[4] || 12) / 2}"/></g>`;
     if (n === 'topmat') return `<rect class="mat" x="6" y="${x || 62}" width="308" height="${y || 128}" rx="9"/>`;
@@ -237,7 +238,7 @@ export class Figure {
   box() {
     let x0 = 999, x1 = -999, y0 = 999;
     for (const J of this.J) for (const k of ['pel', 'nb', 'hd', 'kneN', 'kneF', 'toeN', 'toeF', 'ankN', 'ankF', 'elbN', 'elbF', 'hanN', 'hanF']) { const m = k === 'hd' ? 20 : 12; x0 = Math.min(x0, J[k][0] - m); x1 = Math.max(x1, J[k][0] + m); y0 = Math.min(y0, J[k][1] - (k === 'hd' ? 26 : 10)); }
-    for (const [n, x, y] of this.spec.props || []) { if (n === 'chair') { x0 = Math.min(x0, x - 28); y0 = Math.min(y0, 118); } if (n === 'door') { x0 = Math.min(x0, x - 6); x1 = Math.max(x1, y + 12); y0 = Math.min(y0, 16); } if (n.startsWith('wall')) { x1 += 12; y0 = Math.min(y0, 60); } }
+    for (const [n, x, y] of this.spec.props || []) { if (n === 'chair') { x0 = Math.min(x0, x - 28); y0 = Math.min(y0, 118); } if (n === 'behind') { x0 = Math.min(x0, x); x1 = Math.max(x1, x + y); } if (n === 'counter') x1 = Math.max(x1, x + 46); if (n.startsWith('wall')) { x1 += 12; y0 = Math.min(y0, 60); } }
     const y1 = 252, w = Math.max(x1 - x0 + 16, (y1 - y0 + 8) * 4 / 3, 196), h = w * .75;
     this.cx = (x0 + x1) / 2; this.sw = Math.min(w * .47, (x1 - x0) / 2 + 26); const lift = Math.max(0, h - (y1 - y0)) * .3;
     return `${f1((x0 + x1 - w) / 2)} ${f1(y1 - h + 2 + lift)} ${f1(w)} ${f1(h)}`;
@@ -261,13 +262,13 @@ export class Figure {
   posAt(t, mode) {
     const S = this.spec, n = this.J.length - 1, per = S.per || 3.2;
     if (n < 1) return 0;
+    if (S.loop) return (t / per) % n; // a circle: the last pose is the first one again
     if (S.flow) {
-      if (S.loop) { const seq = [...S.p.keys(), ...[...S.p.keys()].slice(1, -1).reverse()]; }
       const c = (t / per) % (2 * n); const x = c > n ? 2 * n - c : c; const i = Math.min(n - 1, Math.floor(x)); return i + sine(x - i);
     }
-    if (mode === 'hold') { const x = Math.min(1, t / 2.4); return n - (1 - ease(x)) - .035 * (1 - Math.cos(Math.max(0, t - 2.4) * .9)) * .5; }
-    const cyc = 2.2 * 2 + 2.2 + 1.1, c = t % cyc;
-    if (c < 1.1) return n - 1; if (c < 3.3) return n - 1 + ease((c - 1.1) / 2.2); if (c < 5.5) return n; return n - ease((c - 5.5) / 2.2);
+    if (mode === 'hold') { const x = Math.min(1, t / 2.4); return n * ease(x) - .035 * (1 - Math.cos(Math.max(0, t - 2.4) * .9)) * .5; }
+    const go = 2.2 + .7 * (n - 1), c = t % (2 * go + 3.3); // rest at the start, move in, hold, return
+    if (c < 1.1) return 0; if (c < 1.1 + go) return n * ease((c - 1.1) / go); if (c < 3.3 + go) return n; return n * (1 - ease((c - 3.3 - go) / go));
   }
   play(mode = 'demo', { fps = 36, from = null } = {}) {
     this.stop(); this.mode = mode; const t0 = performance.now(); let last = 0; const gap = 1000 / fps - 2;
@@ -277,3 +278,8 @@ export class Figure {
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
 }
 export const lastPose = (id) => POSES[id].p.length - 1;
+/** Joint positions at k along an exercise's pose list, without drawing anything (tests/figure.test.mjs). */
+export function jointsAt(id, k) {
+  const S = POSES[id], view = S.v || 'side', i = Math.min(Math.floor(k), S.p.length - 1), A = solve(S.p[i], view); if (k === i) return A;
+  return solve(blend(S.p[i], S.p[i + 1], k - i, view, A, solve(S.p[i + 1], view)), view);
+}

@@ -92,7 +92,7 @@ export class Place extends HTMLElement {
   static get observedAttributes() { return ['kind']; }
   attributeChangedCallback(_, a, b) { if (this.cv && a !== b) { this.art = null; this.fit(); } }
   get live() { return this.hasAttribute('live'); }
-  get kind() { const k = this.getAttribute('kind'); return PLACE[k] ? k : 'day'; }
+  get kind() { const k = this.getAttribute('kind'); return Object.hasOwn(PLACE, k) ? k : 'day'; }
   fit() {
     const w = this.clientWidth, h = this.clientHeight; if (!w || !h || !this.cv) return; const d = Math.min(devicePixelRatio || 1, 2), small = h < 130, W = Math.round(w * d), H = Math.round(h * d), dark = isDark();
     if (this.art && this.W === W && this.H === H && this.dark === dark) return; Object.assign(this, { W, H, dark, small, art: paint(this.kind, W, H, dark, small) }); this.seeds();

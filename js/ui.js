@@ -4,13 +4,16 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const clock = (s) => { s = Math.max(0, Math.ceil(s - 1e-3)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const mins = (s) => { const m = Math.max(1, Math.round(s / 60)); return `${m} min`; };
+/** Dates and times the way this phone writes them, in English like everything else here. */
+const LANG = /^en\b/.test(navigator.language) ? navigator.language : 'en-GB';
+export const date = (t, o) => new Date(t).toLocaleDateString(LANG, o), time = (t) => new Date(t).toLocaleTimeString(LANG, { hour: 'numeric', minute: '2-digit' });
 export const secs = (s) => s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s / 60} min`;
 
 export const toggle = (act, on, label, note = '') => `<button class="row set" role="switch" aria-checked="${!!on}" data-a="${act}"><span><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span><i class="sw"></i></button>`;
 export const stepper = (act, val, label, note = '') => `<div class="row set"><span><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span><span class="step"><button data-a="${act}:-1" aria-label="Less: ${label}">${icon('minus', 20)}</button><output>${val}</output><button data-a="${act}:1" aria-label="More: ${label}">${icon('plus', 20)}</button></span></div>`;
 export const range = (act, val, label) => `<label class="row set"><span><b>${label}</b></span><input type="range" min="0" max="1" step=".01" value="${val}" data-i="${act}" style="--v:${val * 100}%"></label>`;
-/** A dial that scrolls with the thumb, one notch per value. */
-export const ruler = (act, list, cur, label, unit = 'min') => `<div class="ruler" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${list[0]}" aria-valuemax="${list.at(-1)}" aria-valuenow="${cur}" aria-valuetext="${cur} minutes" data-r="${act}"><output>${cur}</output><small>${unit}</small><div class="rs"><div class="rt">${list.map((v) => `<i data-m="${v}" class="${v % 5 && v > 3 ? '' : v % 5 ? 'mid' : 'big'}">${v % 5 ? '' : `<b>${v}</b>`}</i>`).join('')}</div></div></div>`;
+/** A dial that scrolls with the thumb, one notch per value. --n gives the strip its exact width: Safari adds up percentage padding wrongly, and the last notches would be out of reach. */
+export const ruler = (act, list, cur, label, unit = 'min') => `<div class="ruler" role="slider" tabindex="0" aria-label="${label}" aria-valuemin="${list[0]}" aria-valuemax="${list.at(-1)}" aria-valuenow="${cur}" aria-valuetext="${cur} minutes" data-r="${act}"><output>${cur}</output><small>${unit}</small><div class="rs" tabindex="-1"><div class="rt" style="--n:${list.length}">${list.map((v) => `<i data-m="${v}" class="${v % 5 && v > 3 ? '' : v % 5 ? 'mid' : 'big'}">${v % 5 ? '' : `<b>${v}</b>`}</i>`).join('')}</div></div></div>`;
 const NOTCH = 13;
 export function wireRuler(el, onChange) {
   $$('.ruler', el).forEach((r) => { const sc = $('.rs', r), ticks = $$('i', sc), list = ticks.map((t) => +t.dataset.m), out = $('output', r); let cur = +r.getAttribute('aria-valuenow'), hot = false;
@@ -28,17 +31,26 @@ export const choice = (act, list, cur) => `<div class="choice" role="radiogroup"
 
 /** Delegated events: data-a="name:arg" for taps, data-i="name" for inputs. */
 export function wire(el, on) {
-  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; if (b.matches('.btn,.heart,.step button,[role=radio],[role=switch],[role=tab]')) buzz(); const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } });
+  const act = (b, e) => { if (b.matches('.btn,.heart,.step button,[role=radio],[role=switch],[role=tab]')) buzz(); const [n, ...a] = b.dataset.a.split(':'); if (on[n]) { e.stopPropagation(); on[n](a.join(':'), b, e); } }; let held = null;
+  el.addEventListener('pointerdown', (e) => { // a stepper that is held goes on by itself, faster after a while. Each step draws the page again, so the button is looked up by its name
+    held = null; const b = e.target.closest('.step button'), name = b?.dataset.a; if (!b || e.button) return; let n = 0, t = 0, over = false;
+    const step = () => { const x = $$('.step button', el).find((y) => y.dataset.a === name); if (!x || !el.isConnected) return off(); held = name; act(x, e); if (!over) t = setTimeout(step, ++n < 8 ? 140 : 90); }, moved = (m) => { if (Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 26) off(); };
+    const off = () => { over = true; clearTimeout(t); for (const k of ENDS) removeEventListener(k, off); removeEventListener('pointermove', moved); };
+    for (const k of ENDS) addEventListener(k, off); addEventListener('pointermove', moved); for (const k of ['touchend', 'touchcancel']) b.addEventListener(k, off); t = setTimeout(step, 450); // a finger's own events go to the button it came down on, even when that has left the page
+  });
+  el.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b || !el.contains(b) || b.dataset.dragged) return; if (held === b.dataset.a && e.detail) { held = null; return; } act(b, e); }); // the tap that ends a long press is not one more step
   el.addEventListener('input', (e) => { const b = e.target.closest('[data-i]'); if (!b) return; if (b.type === 'range') b.style.setProperty('--v', (b.value - b.min) / (b.max - b.min) * 100 + '%'); on[b.dataset.i]?.(b.value, b, e); });
 }
+const ENDS = ['pointerup', 'pointercancel', 'blur', 'visibilitychange'];
 let toastT = 0;
 export function toast(msg, action) {
-  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2600);
+  const t = $('#toast'); t.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action[0])}</button>` : ''}`; t.classList.add('on'); t.onclick = () => t.classList.remove('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), action ? 6000 : 2600);
   if (action) $('button', t).onclick = () => { t.classList.remove('on'); action[1](); };
 }
 
 /** Bottom sheet with drag-to-dismiss. render() → html; handlers get {close, redraw}. */
 export function sheet({ render, on = {}, mount, tall = false, label = '', onClose }) {
+  $('#toast').classList.remove('on'); // a message about what came before would lie over the new sheet's buttons
   const w = document.createElement('div'); w.className = 'sheet' + (tall ? ' tall' : ''); w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', label);
   w.innerHTML = `<div class="veil"></div><div class="panel"><div class="grab"><i></i><button class="x" aria-label="Close">${icon('close', 22)}</button></div><div class="body"></div></div>`; const body = $('.body', w), panel = $('.panel', w), prev = document.activeElement; let closed = false;
   const api = { el: body, close() { if (closed) return; closed = true; w.classList.remove('on'); onClose?.(); prev?.focus?.({ preventScroll: true }); setTimeout(() => w.remove(), 420); document.removeEventListener('keydown', key); }, redraw() { const y = body.scrollTop; body.innerHTML = render(); mount?.(body, api); body.scrollTop = y; } };
@@ -56,7 +68,7 @@ export function sheet({ render, on = {}, mount, tall = false, label = '', onClos
   $('#sheets').append(w); api.redraw(); requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('on'))); $('.x', w).focus({ preventScroll: true }); return api;
 }
 export const confirmSheet = (title, text, yes, act) => sheet({ label: title, render: () => `<h2>${title}</h2><p class="lead">${text}</p><button class="btn warn" data-a="yes">${yes}</button><button class="btn ghost" data-a="no">Keep it</button>`, on: { yes: (_, s) => { s.close(); act(); }, no: (_, s) => s.close() } });
-export const nameSheet = (title, value, done) => sheet({ label: title, render: () => `<h2>${title}</h2><input class="field" maxlength="40" value="${esc(value)}" aria-label="Name" enterkeyhint="done"><button class="btn" data-a="ok">Save</button>`, mount: (b, api) => { const i = $('input', b); i.onkeydown = (e) => { if (e.key === 'Enter') ok(api); }; }, on: { ok: (_, s) => ok(s) } });
+export const nameSheet = (title, value, done) => sheet({ label: title, render: () => `<h2>${title}</h2><input class="field" maxlength="40" value="${esc(value)}" aria-label="Name" enterkeyhint="done"><button class="btn" data-a="ok">Save</button>`, mount: (b, api) => { const i = $('input', b); i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) ok(api); }; }, on: { ok: (_, s) => ok(s) } });
 const ok = (s) => { const v = $('input', s.el).value.trim(); if (!v) { $('input', s.el).focus(); return; } s.close(); pending?.(v); };
 let pending = null; export const askName = (t, v, f) => { pending = f; nameSheet(t, v); };
 
