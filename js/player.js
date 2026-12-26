@@ -43,7 +43,7 @@ export async function play(session, { at = 0, credit = null } = {}) {
   const lock = { starting: true }; P = lock; await Promise.race([Promise.all([A.voiceReady, A.mended()]), new Promise((r) => setTimeout(r, 1500))]);
   // Each guided sitting takes the next script of its kind. The turn is kept with the session, so picking up an unfinished one goes on with the same words.
   if (S.settings.voice && session.stages.some((s) => spoken(s) && s.turn === undefined)) { session = { ...session, stages: session.stages.map((s) => spoken(s) && s.turn === undefined ? { ...s, turn: nextTurn(spoken(s)) } : s) }; save(); }
-  const plan = compile(session, { prep: session.prep ?? S.settings.prep, trans: session.trans ?? S.settings.trans, len: A.spokenLength });
+  const plan = compile(session, { prep: session.prep ?? S.settings.prep, trans: session.trans ?? S.settings.trans, less: S.settings.guidance === 'less', len: A.spokenLength });
   const b = plan.steps.find((s) => s.type === 'breath'); if (b) await Promise.race([A.readyBreath(S.settings.breathCue, b.phases), new Promise((r) => setTimeout(r, 600))]); // so that the first breath starts on time
   P = new Player(session, plan, at, credit, fading);
 }

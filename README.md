@@ -7,7 +7,7 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
 - **Programmes**: five optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down, a week of kindness). A missed day waits for you
 - **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
-- **Meditate**: mindfulness, body scan, morning, evening, stress release, loving-kindness, walking and silent, from 1 minute up. Each guided kind has three scripts that take turns
+- **Meditate**: mindfulness, body scan, morning, evening, stress release, loving-kindness, walking and silent, from 1 minute up. Each guided kind has three scripts that take turns, spoken in full or with less guidance: only the main lines, a minute or more apart
 - **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
 - **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
 - **Sessions**: chain stretching, breathing, meditation and rest into one routine. The lock screen shows what is running and can pause it
