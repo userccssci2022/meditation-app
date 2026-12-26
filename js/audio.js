@@ -20,7 +20,7 @@ const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(na
 let ctx = null, g = null, wanted = false, status = 'idle', stale = false, mending = null; // stale: it stopped, and asking it to go on did not help
 const buffers = new Map(), loading = new Map(), layers = new Map();
 const listeners = new Set();
-export const VOICES = { studio: 'voice', studio2: 'voice2', studio3: 'voice3' }; // the third has no recordings yet: see tools/record-elevenlabs.py
+export const VOICES = { studio: 'voice', studio2: 'voice2', studio3: 'voice3' }; // the third is Luna, made with tools/record-elevenlabs.py
 const index = { voice: {}, voice2: {}, voice3: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
 const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
 export const voiceReady = Promise.all(Object.values(VOICES).map(readIndex));
