@@ -78,6 +78,7 @@ function solve(p0, view) {
 function blend(a0, b0, t, view, A, B) {
   const a = { ...DEF, ...a0 }, b = { ...DEF, ...b0 }, o = { s: {} };
   for (const k of ['lo', 'up', 'nk', 'hd', 'turn', 'dip', 'shr', 'sw']) o[k] = lerp(a[k], b[k], t);
+  if (a.bel !== undefined) o.bel = lerp(a.bel, b.bel, t);
   if (a.pro || b.pro) o.pro = lerp(a.pro || 0, b.pro || 0, t);
   for (const k of ['shrN', 'shrF']) if (a[k] !== undefined || b[k] !== undefined) o[k] = lerp(a[k] ?? a.shr, b[k] ?? b.shr, t);
   for (const k of new Set([...Object.keys(a.s), ...Object.keys(b.s)])) o.s[k] = lerp(a.s[k] ?? (k.startsWith('ft') && view !== 'side' ? .62 : 1), b.s[k] ?? (k.startsWith('ft') && view !== 'side' ? .62 : 1), t);
@@ -168,13 +169,14 @@ function parts(J, view, spec) {
     glow('a' + k, armC[k], P.arm);
   };
   const glow = (key, cl, prof) => { for (const m of spec.m || []) if (m[0] === key) glowAt(cl, prof, m); };
-  const glowAt = (cl, prof, [, from, to, shift = 0, k = .5]) => [1, .68, .38].forEach((q) => add1('glow', tube(cl, prof, { from, to, k: k * q, shift, taper: true })));
+  const glowAt = (cl, prof, [, from, to, shift = 0, k = .5, swell = 0]) => [1, .68, .38].forEach((q) => add1('glow', tube(cl, prof, { from, to, k: k * q * (1 + swell * (J.p.bel || 0)), shift, taper: true })));
   const torso = () => {
     const u = dir(J.p.up);
     if (!side) add1('skin', tube(line([J.nb, J.nk, J.hd]), [[0, 6.6], [.6, 5.2], [2, 5]]));
     if (!side) add1('top', tube(line([J.shoN, add(J.nb, [-u[0] * 2, -u[1] * 2]), J.shoF], 10), P.sho));
     add1('leg', tube(spine, tp, { to: .36, k: 1.0 }));
     add1('top', tube(spine, tp, { from: .16 }));
+    if (J.p.bel !== undefined) add1('top', tube(spine, tp, { from: .3, to: 1.35, k: .6, shift: -.28 - .72 * J.p.bel, taper: true })); // the belly, on the front of a side view
     add1('shade', tube(spine, tp, { from: .22, to: 1.72, k: .24, shift: side ? .72 : -.74 }));
     glow('t', spine, tp);
     if (!side) glow('s', line([J.shoN, add(J.nb, [-u[0] * 2, -u[1] * 2]), J.shoF], 10), P.sho);

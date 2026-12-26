@@ -24,7 +24,7 @@ const allFlows = () => [...S.flows, ...FLOWS];
 const heart = (id) => `<button class="ib heart" data-a="fav:${id}" aria-label="Favourite" aria-pressed="${isFav(id)}">${icon('heart')}</button>`;
 const favAct = (id, b) => { const f = toggleFav(id); b.setAttribute('aria-pressed', f); toast(f ? 'Added to favourites' : 'Removed from favourites'); };
 export const drawFigs = (el) => $$('[data-fig]', el).forEach((x) => { if (!x.firstChild) new Figure(x, x.dataset.fig); });
-const PIC = { morning: 'side-bend', full: 'down-dog', neck: 'neck-side', back: 'cat-cow', hips: 'lunge-reach', hamstrings: 'half-split', calves: 'calf-wall', run: 'quad-stand', desk: 'chair-twist', sleep: 'legs-wall' };
+const PIC = { morning: 'side-bend', full: 'down-dog', neck: 'neck-side', back: 'cat-cow', hips: 'lunge-reach', hamstrings: 'half-split', calves: 'calf-wall', pelvic: 'lying-butterfly', run: 'quad-stand', desk: 'chair-twist', sleep: 'legs-wall' };
 const pic = (r) => PIC[r.id] || r.items[Math.min(r.items.length - 1, Math.floor(r.items.length * .55))]?.ex || 'sit';
 const moves = (r) => `${mins(routineSeconds(r.items, r.trans ?? S.settings.trans))}, ${r.items.length} ${r.items.length === 1 ? 'move' : 'moves'}`;
 
