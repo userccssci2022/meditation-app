@@ -30,7 +30,7 @@ P.voices = async (p) => { // the third voice is offered once it has recordings, 
     await p.context().route('**/audio/voice3/index.json', (r) => r.fulfill({ contentType: 'application/json', body: index })); await p.reload(); await p.waitForFunction(() => document.body.classList.contains('ready')); await p.evaluate(async () => { await (await import('/js/audio.js')).voiceReady; });
     await goto(p, '#/today'); await goto(p, '#/settings/voice'); assert.equal(await p.locator('[data-a="voiceSrc:studio3"]').count(), offered); await p.context().unroute('**/audio/voice3/index.json');
   }
-  await tap(p, '[data-a="voiceSrc:studio3"]'); assert.equal((await S(p)).settings.voiceSrc, 'studio3'); await goto(p, '#/settings'); assert.match(await txt(p, '.v-settings'), /Warm voice/);
+  await tap(p, '[data-a="voiceSrc:studio3"]'); assert.equal((await S(p)).settings.voiceSrc, 'studio3'); await goto(p, '#/settings'); assert.match(await txt(p, '.v-settings'), /Luna/);
 };
 P.guidance = async (p) => { // how much is said: chosen with the sitting or in Settings, and heard in the session
   const chosen = () => p.locator('.sheet [data-a^="guide:"][aria-checked=true]').getAttribute('data-a'), captions = async () => { await goto(p, '#/sit'); await p.evaluate(() => document.querySelector('[data-a="kind:mindful"]').click()); await wait(p, 300); await dial(p, 10); await tap(p, '.v-sit [data-a=play]'); await live(p); const seen = new Set(); for (let t = 0; t < 560; t += 1.5) { await ff(p, 1200); await wait(p, 300); const c = await p.evaluate(() => document.querySelector('.sit:not(.out) .caption')?.textContent); if (c) seen.add(c); } await quit(p); return seen.size; };

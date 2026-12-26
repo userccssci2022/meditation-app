@@ -8,7 +8,7 @@ usage: node tools/list-lines.mjs > lines.json
 Then run tools/index-voice.sh voice3, and the voice shows in Settings. The key is read from ELEVENLABS_API_KEY.
 To record one line again, delete its clip in audio/voice3 and its raw speech (--keep), then run it once more.
 The raw speech is kept, so levels and pauses can be changed without paying twice. Pauses are added here and cost nothing.
-Use one voice and one model for all the lines, or they will not sound like the same person."""
+Use one voice, model and tone for all the lines, or they will not sound like the same person. The defaults are what was chosen by ear for Luna."""
 import argparse, base64, hashlib, importlib.util, json, os, re, sys, time, urllib.error, urllib.request
 import numpy as np
 sys.dont_write_bytecode = True
@@ -21,7 +21,7 @@ DESIGN = 'Now, find your seat, and settle. Let your shoulders soften, and your b
 def ask(text, a):
     settings = {'stability': a.stability, 'similarity_boost': .75}
     if not a.model.startswith(NO_SPEED): settings['speed'] = a.speed
-    return post(f'text-to-speech/{a.voice}?output_format=pcm_{SR}', {'text': text, 'model_id': a.model, 'voice_settings': settings})
+    return post(f'text-to-speech/{a.voice}?output_format=pcm_{SR}', {'text': f'{a.tone} {text}'.strip(), 'model_id': a.model, 'voice_settings': settings})
 def post(path, body):
     req = urllib.request.Request(f'{API}/v1/{path}', json.dumps(body).encode(), {'xi-api-key': os.environ.get('ELEVENLABS_API_KEY', ''), 'content-type': 'application/json'})
     for wait in (2, 8, 30, None):
@@ -43,7 +43,7 @@ def design(a): # charged once for the text, whatever number of voices comes back
         with open(os.path.join(a.sample, f'voice-{n}.mp3'), 'wb') as o: o.write(base64.b64decode(v['audio_base_64']))
         print(f'voice-{n}.mp3', v['generated_voice_id'])
 def rawfile(text, a): # a different voice, model or setting is a different recording
-    return os.path.join(a.keep, hashlib.sha1(json.dumps([a.voice, a.model, a.stability, None if a.model.startswith(NO_SPEED) else a.speed, text]).encode()).hexdigest() + '.pcm')
+    return os.path.join(a.keep, hashlib.sha1(json.dumps([a.voice, a.model, a.stability, None if a.model.startswith(NO_SPEED) else a.speed, a.tone, text]).encode()).hexdigest() + '.pcm')
 def speech(text, a):
     f = rawfile(text, a)
     if not os.path.exists(f):
@@ -61,15 +61,15 @@ def clip(l, a):
         out.append(s)
     return np.concatenate(out)
 if __name__ == '__main__':
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('lines'); p.add_argument('--voice'); p.add_argument('--model', default='eleven_multilingual_v2')
-    p.add_argument('--speed', type=float, default=.85); p.add_argument('--stability', type=float, default=.5); p.add_argument('--sample', metavar='DIR'); p.add_argument('--go', action='store_true')
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); p.add_argument('lines'); p.add_argument('--voice'); p.add_argument('--model', default='eleven_v4'); p.add_argument('--tone', default='[calm] [softly]', help='a direction put before every line; charged like the words. Older models read it aloud: give them an empty one')
+    p.add_argument('--speed', type=float, default=.85); p.add_argument('--stability', type=float, default=.8); p.add_argument('--sample', metavar='DIR'); p.add_argument('--go', action='store_true')
     p.add_argument('--design', metavar='BRIEF'); p.add_argument('--design-model', default='eleven_ttv_v3'); p.add_argument('--keep-voice', metavar='GENERATED_ID')
-    p.add_argument('--limit', type=int, default=40000, help='stop before sending more characters than this'); p.add_argument('--keep', default=os.path.expanduser('~/.cache/still-elevenlabs')); a = p.parse_args()
+    p.add_argument('--limit', type=int, default=45000, help='stop before sending more characters than this'); p.add_argument('--keep', default=os.path.expanduser('~/.cache/still-elevenlabs')); a = p.parse_args()
     if a.design: design(a); sys.exit()
     lines, out = json.load(open(a.lines)), a.sample or os.path.join(HERE, '..', 'audio', 'voice3')
     if a.sample: longest = sorted((l['text'] for l in lines.values() if l['sit']), key=len)[-3:]; lines = {h: l for h, l in lines.items() if l['text'] in SAMPLE + longest}
     todo = {h: l for h, l in lines.items() if not os.path.exists(os.path.join(out, h + '.mp3'))}
-    parts = [t for l in todo.values() for t in (l['text'].split(' | ') if l['sit'] else [l['text']]) if not (a.voice and os.path.exists(rawfile(t, a)))]; chars = sum(map(len, parts))
+    parts = [t for l in todo.values() for t in (l['text'].split(' | ') if l['sit'] else [l['text']]) if not (a.voice and os.path.exists(rawfile(t, a)))]; chars = sum(map(len, parts)) + len(parts) * (len(a.tone) + 1 if a.tone else 0)
     print(f'{len(todo)} of {len(lines)} lines to make, {chars} characters to send in {len(parts)} requests')
     if a.go:
         if not a.voice: sys.exit('Give the id of a voice with --voice')
