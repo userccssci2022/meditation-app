@@ -1,6 +1,6 @@
 // node tests/contrast.js [theme …] — can every word and every icon be read? Each screen is photographed without its words, and each word is then compared with the picture that was behind it. The aim is 4.5 to 1, and 3 to 1 for large words and icons. All themes in both looks and with both breathing guides, on an iPhone with its safe areas, on a short one and on its side
 const { chromium } = require('playwright'), serve = require('./serve');
-const now = Date.parse('2026-12-22T15:00:00'), hist = [...Array(24)].map((_, i) => ({ id: 'h' + i, t: now - i * 1.3 * 864e5, sec: 600, name: i % 2 ? 'Body scan' : 'Full body reset', by: i % 2 ? { sit: 600 } : { stretch: 600 }, felt: 1, kinds: i % 2 ? ['body'] : [], routines: i % 2 ? [] : ['full'] }));
+const now = Date.parse('2026-12-22T15:00:00'), hist = [...Array(24)].map((_, i) => ({ id: 'h' + i, t: now - i * 1.3 * 864e5, sec: 600, name: i % 2 ? 'Body scan' : 'Full body reset', by: i % 2 ? { sit: 600 } : { stretch: 600 }, felt: 1, note: 'Rain on the roof', kinds: i % 2 ? ['body'] : [], routines: i % 2 ? [] : ['full'] }));
 const PAGES = ['today', 'stretch', 'routine/neck', 'edit/neck', 'breathe', 'sit', 'sound', 'activity', 'settings', 'settings/look', 'settings/voice', 'settings/sessions', 'settings/data', 'build/f-midday'], KINDS = ['mindful', 'body', 'morning', 'evening', 'stress', 'kindness', 'walk', 'silent'];
 const MARGIN = .1; // for the small differences between two computers
 
