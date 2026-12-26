@@ -22,11 +22,11 @@ export function fitRoutine(items, total, trans, lead = 0) {
 export const routineSeconds = (items, trans = 7) => items.reduce((a, i, n) => a + i.sec * EX[i.ex].sides + (EX[i.ex].sides === 2 ? SWITCH : 0) + (n ? trans : 0), 0);
 
 /** Quiet kept between two spoken lines, in seconds: [opening, body, before the closing words and between them]. Longer sittings breathe more. */
-const QUIET = [[5, 13, 7], [7, 20, 9], [8, 32, 10], [9, 45, 12]], SPARE = [9, 60, 12];
+const QUIET = [[5, 13, 7], [7, 20, 9], [8, 32, 10], [9, 45, 12]], SPARE = [9, 60, 12], NEAR = [3, 6, 4];
 /** The words of one sitting. `turn` picks the script; lines are left out before the quiet between them gets shorter than QUIET. `drift`: nobody is called back at the end. `less`: only the main lines, with long quiet between them. */
 export function sitEvents(kind, total, len, { voice = true, turn = 0, drift = false, less = false } = {}) {
   const all = SCRIPTS[kind] || []; if (!voice || !all.length) return [];
-  const M = all[turn % all.length], lvl = less || total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, [qo, qm, qc] = less ? SPARE : QUIET[lvl - 1], pick = (l) => l.filter((x) => x[0] <= lvl), ev = [];
+  const M = all[turn % all.length], lvl = M.near ? 4 : less || total <= 240 ? 1 : total < 570 ? 2 : total < 840 ? 3 : 4, [qo, qm, qc] = M.near ? NEAR : less ? SPARE : QUIET[lvl - 1], pick = (l) => l.filter((x) => x[0] <= lvl), ev = [];
   let t = 3; for (const [, s] of pick(M.open)) { ev.push({ at: t, say: s }); t += len(s) + qo; }
   const close = drift ? [] : pick(M.close), tail = []; let e = total - 6; for (let i = close.length - 1; i >= 0; i--) { e -= len(close[i][1]); tail.unshift({ at: e, say: close[i][1] }); e -= qc; }
   const a = t + (qm - qo) / 2, b = tail.length ? tail[0].at - qm : e; let mid = pick(M.mid).map(([p, f, s]) => ({ p, f, say: s, l: len(s) }));
@@ -79,7 +79,7 @@ export function compile(session, o = {}) {
       runs.forEach((r, i) => { after -= r.dur; push({ type: 'breath', stage: si, ...r, asked: st.sec, pattern: st.pattern, slower: i > 0, after }); });
     } else {
       if (lead > 0) push(start);
-      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn, less, drift: asleep && si === session.stages.length - 1 && !MEDITATIONS[kind].sleep }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
+      const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn, less, drift: asleep && si === session.stages.length - 1 && !MEDITATIONS[kind].sleep }), bells = []; if (type === 'sit' && !MEDITATIONS[kind].now) bells.push({ at: 0, bell: 'start' });
       if (st.bell) for (let b = st.bell * 60; b < st.sec - 5; b += st.bell * 60) bells.push({ at: b, bell: 'interval' });
       push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells, ...(st.open ? { open: true } : {}) });
     }

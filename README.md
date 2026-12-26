@@ -5,6 +5,7 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
 - **Breathe**: gentle, extended exhale, equal, box and more, one that slows down as you go, or set every phase yourself
 - **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
+- **Right now**: one tap on Today for panic, anger, or lying awake at night. It starts at once, with words that stay close
 - **Programmes**: five optional short courses (learning to sit, hips and hamstrings, desk recovery, winding down, a week of kindness). A missed day waits for you
 - **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
 - **Meditate**: mindfulness, body scan, morning, evening, stress release, loving-kindness, walking and silent, from 1 minute up, or silence with no set end. If you sit on after the bell, that time can be added. Each guided kind has three scripts that take turns, spoken in full or with less guidance: only the main lines, a minute or more apart
@@ -28,7 +29,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 
 1. Open the address in **Safari**.
 2. Share → **Add to Home Screen** → Add.
-3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 26 MB; the second voice adds about 13 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 28 MB; the second voice adds about 15 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
 
 The Home Screen app and the Safari tab may keep separate data. Use Settings → Your data to move it, and make a backup now and then, because clearing website data removes your history.
 
