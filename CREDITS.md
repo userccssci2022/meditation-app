@@ -32,6 +32,8 @@ The fire recordings have a synthesised low flutter mixed in, because the microph
 
 Synthetic voice, not a recording of a person: made with Kokoro-82M (Apache License 2.0), voices `af_heart` and `am_michael`.
 
+The third voice, Luna, is synthetic too: designed from a written description with ElevenLabs and recorded with its Eleven v4 model on a paid plan. She is not based on any real person.
+
 ## Fonts
 
 Newsreader and Instrument Sans, SIL Open Font License 1.1 (`fonts/OFL.txt`).

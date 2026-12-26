@@ -29,7 +29,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 
 1. Open the address in **Safari**.
 2. Share → **Add to Home Screen** → Add.
-3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 28 MB; the second voice adds about 15 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 28 MB; the lower voice or Luna adds about 15 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
 
 The Home Screen app and the Safari tab may keep separate data. Use Settings → Your data to move it, and make a backup now and then, because clearing website data removes your history.
 
@@ -68,7 +68,7 @@ Plain ES modules; nothing to compile. **After changing any app file, raise `VERS
 | `js/figure.js`, `js/place.js`, `js/palette.js`, `js/guide.js`, `js/scenes.js` | drawn figure, living landscapes and their colours, breathing guide, icons |
 | `js/store.js` | saved data (localStorage, copied to IndexedDB) |
 
-If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` (`SECOND=1` for the second voice) and `index-voice.sh` make the recordings. `tools/build-ambient.py` cuts the nature recordings into the chapters the app shuffles. `tools/find-repeats.py <file>` shows whether a long recording is really a short loop.
+If you change a spoken line and don't re-record it, that line uses the phone's own voice. `tools/list-lines.mjs`, `build-voice.py` (`SECOND=1` for the second voice) and `index-voice.sh` make the recordings. The third voice, Luna, is made by ElevenLabs with `tools/record-elevenlabs.py`, which explains how and costs credits. Settings offers her while `audio/voice3` has recordings. `tools/build-ambient.py` cuts the nature recordings into the chapters the app shuffles. `tools/find-repeats.py <file>` shows whether a long recording is really a short loop.
 
 ## Tests
 
