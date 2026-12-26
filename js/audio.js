@@ -20,9 +20,12 @@ const isIOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (/Macintosh/.test(na
 let ctx = null, g = null, wanted = false, status = 'idle', stale = false, mending = null; // stale: it stopped, and asking it to go on did not help
 const buffers = new Map(), loading = new Map(), layers = new Map();
 const listeners = new Set();
-const VOICES = { studio: 'voice', studio2: 'voice2' }, index = { voice: {}, voice2: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
+export const VOICES = { studio: 'voice', studio2: 'voice2', studio3: 'voice3' }; // the third has no recordings yet: see tools/record-elevenlabs.py
+const index = { voice: {}, voice2: {}, voice3: {} }, vdir = () => VOICES[S.settings.voiceSrc], voiceLen = (h) => index[vdir() || 'voice'][h] || index.voice[h];
 const readIndex = (d) => fetch(`${BASE}${d}/index.json`).then((r) => r.json()).then((j) => { index[d] = j; }).catch(() => {});
-export const voiceReady = Promise.all([readIndex('voice'), readIndex('voice2')]);
+export const voiceReady = Promise.all(Object.values(VOICES).map(readIndex));
+/** Whether a voice has any recordings. One without them is not offered in Settings. */
+export const hasVoice = (k) => Object.keys(index[VOICES[k]] || {}).length > 0;
 export const onStatus = (f) => (listeners.add(f), () => listeners.delete(f));
 const setStatus = (s) => { if (s !== status) { status = s; if (s !== 'idle') stale = s === 'blocked'; if (s === 'blocked') note('sound stopped by the phone'); listeners.forEach((f) => f(s)); } };
 export const audioState = () => ({ status, state: ctx?.state, time: ctx?.currentTime ?? 0, layers: [...layers.keys()], get mb() { return [...new Set([...layers.values()].flatMap((l) => [...l.hold, ...l.plan.map((p) => p[1].buffer)]).concat([...buffers.values()], Object.values(noiseCache)))].reduce((a, b) => a + (b ? b.length * b.numberOfChannels * 4 / 1048576 : 0), 0); }, queued: Object.fromEntries([...layers].map(([k, l]) => [k, Math.round(l.next - ctx.currentTime)])) });
