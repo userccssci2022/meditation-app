@@ -81,7 +81,7 @@ export function compile(session, o = {}) {
       if (lead > 0) push(start);
       const kind = type === 'rest' ? 'rest' : st.kind, ev = sitEvents(kind, st.sec, len, { voice: st.voice !== false, turn: st.turn, less, drift: asleep && si === session.stages.length - 1 && !MEDITATIONS[kind].sleep }), bells = []; if (type === 'sit') bells.push({ at: 0, bell: 'start' });
       if (st.bell) for (let b = st.bell * 60; b < st.sec - 5; b += st.bell * 60) bells.push({ at: b, bell: 'interval' });
-      push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells });
+      push({ type: type === 'rest' ? 'rest' : 'sit', stage: si, dur: st.sec, kind, scene: MEDITATIONS[kind].scene, events: ev, bells, ...(st.open ? { open: true } : {}) });
     }
   });
   let t = 0; steps.forEach((s, i) => { s.i = i; s.t0 = t; t += s.dur; });
