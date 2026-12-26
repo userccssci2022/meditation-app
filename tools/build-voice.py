@@ -23,7 +23,7 @@ def chunks(text): # sentences; very short ones stay together, because the model 
         else: out.append([s])
     return out
 def speak(k, text, speed):
-    say = lambda t, s: k.create(t.replace('’', "'"), voice=VOICE, speed=s)[0].astype(np.float64)
+    say = lambda t, s: k.create(t.replace('’', "'").replace('-', ' '), voice=VOICE, speed=s)[0].astype(np.float64)
     if len(text.split()) >= SHORT: return trim(say(text, speed))
     a = say(LEAD + text, speed * .95); n, s, e = max(g for g in gaps(a) if .9 * SR < g[1] < 2 * SR); assert n >= 20, (text, n) # a little slower, because the model hurries what follows
     return trim(a[(s + e) // 2:])

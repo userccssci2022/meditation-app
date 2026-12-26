@@ -2,7 +2,7 @@
 
 Stretching, breathing, meditation and ambient sound in one calm place. A Progressive Web App for iPhone: no account, no backend, no build step. Everything you save stays on your device.
 
-- **Stretch**: 55 illustrated exercises, 10 routines, your own routines, a hands-free player with spoken guidance
+- **Stretch**: 59 illustrated exercises, 11 routines, your own routines, a hands-free player with spoken guidance
 - **Breathe**: gentle, extended exhale, equal, box and more, one that slows down as you go, or set every phase yourself
 - **Today**: say how you are and how long you have, and it puts one session together from that, the hour and what you have done lately. Or just press Begin. One tap after a session says how you feel, and that tips later suggestions
 - **Right now**: one tap on Today for panic, anger, or lying awake at night. It starts at once, with words that stay close
