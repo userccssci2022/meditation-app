@@ -1,4 +1,4 @@
-import { $, $$, esc, mins, secs, date, time, clock, toggle, stepper, range, choice, ruler, wireRuler, buzz, haptics, sheet, toast, confirmSheet, askName, sortable, moveItem } from './ui.js';
+import { noteSheet, $, $$, esc, mins, secs, date, time, clock, toggle, stepper, range, choice, ruler, wireRuler, buzz, haptics, sheet, toast, confirmSheet, askName, sortable, moveItem } from './ui.js';
 import { icon } from './scenes.js';
 import { place, Place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
@@ -328,11 +328,12 @@ export const builder = {
 // ================================================================ ACTIVITY
 let span = 'week', back = 0; // a week or a month, and how many of them ago
 const FELT = { 1: ', felt better', 0: ', felt the same', '-1': ', felt worse' }, long = { weekday: 'long', day: 'numeric', month: 'long' };
-const entry = (h) => `<div class="item"><div class="row"><span><b>${esc(h.name)}</b><small>${time(h.t)}, ${mins(h.sec)}${FELT[h.felt] || ''}</small></span></div><button class="ib" data-a="rm:${h.id}" aria-label="Delete entry">${icon('trash', 20)}</button></div>`;
+const entry = (h) => `<div class="item"><button class="row" data-a="note:${h.id}"><span><b>${esc(h.name)}</b><small>${time(h.t)}, ${mins(h.sec)}${FELT[h.felt] || ''}</small>${h.note ? `<small class="mine">${esc(h.note)}</small>` : ''}</span></button><button class="ib" data-a="rm:${h.id}" aria-label="Delete entry">${icon('trash', 20)}</button></div>`;
+const jotDown = (id, done) => { const h = S.hist.find((x) => x.id === id); if (h) noteSheet(h.note || '', (v) => { if (v) h.note = v; else delete h.note; save(); done(); }); };
 const drop = (id, done) => { const i = S.hist.findIndex((h) => h.id === id), [x] = S.hist.splice(i, 1); save(); done(); toast('Entry deleted', ['Undo', () => { S.hist.splice(i, 0, x); save(); done(); }]); };
 /** A leaf for each day of the month that had practice, its area growing with the minutes, up to forty. */
 const monthLeaves = (m) => `<div class="month" role="group" aria-label="Days with practice">${week().map((d) => `<i aria-hidden="true">${date(d.date, { weekday: 'narrow' })}</i>`).join('')}${m.days.map((d, i) => { const at = i ? '' : ` style="grid-column:${m.lead + 1}"`, cl = [d.today && 'now', d.ahead && 'ahead'].filter(Boolean).join(' '); return d.n ? `<button class="${cl}"${at} data-a="day:${d.key}" aria-label="${date(d.date, long)}, ${mins(d.sec)}"><u style="--s:${Math.max(.36, Math.sqrt(Math.min(1, d.sec / 2400))).toFixed(2)}"></u>${i + 1}</button>` : `<span class="${cl}"${at} aria-hidden="true">${i + 1}</span>`; }).join('')}</div>`;
-const daySheet = (key) => { const l = () => S.hist.filter((h) => dayKey(h.t) === key), name = date(l()[0].t, long); sheet({ label: name, render: () => `<h2>${name}</h2>${l().map(entry).join('') || '<p class="lead">Nothing left on this day.</p>'}`, on: { rm: (id, q) => drop(id, () => { q.redraw(); redraw(true); }) } }); };
+const daySheet = (key) => { const l = () => S.hist.filter((h) => dayKey(h.t) === key), name = date(l()[0].t, long); sheet({ label: name, render: () => `<h2>${name}</h2>${l().map(entry).join('') || '<p class="lead">Nothing left on this day.</p>'}`, on: { note: (id, q) => jotDown(id, () => { q.redraw(); redraw(true); }), rm: (id, q) => drop(id, () => { q.redraw(); redraw(true); }) } }); };
 export const activity = {
   enter() { back = 0; },
   render() {
@@ -346,10 +347,10 @@ export const activity = {
     <div class="wknav"><button class="ib" data-a="go:-1" aria-label="Earlier ${span}" ${first < new Date(w[0].date).setHours(0, 0, 0, 0) ? '' : 'disabled'}>${icon('back', 20)}</button><h2>${name}</h2><button class="ib" data-a="go:1" aria-label="Later ${span}" ${back ? '' : 'disabled'}>${icon('chev', 20)}</button></div>${wk ? weekGrass(w) : monthLeaves(m)}
     <p class="sums"><span><b>${Math.round(tot / 60)}</b>minutes</span>${Object.keys(STAGE_NAMES).filter((k) => by[k]).map((k) => `<span><b>${Math.max(1, Math.round(by[k] / 60))}</b>${STAGE_NAMES[k].toLowerCase()}</span>`).join('')}</p>
     ${wk ? `<section>${stepper('goal', `${S.settings.goal} days`, 'Weekly aim')}</section>` : ''}${good.length ? `<section><h3>You often feel better after</h3>${good.map(([x, o]) => line({ ...o, sub: `Better ${x.good} ${x.good === 1 ? 'time' : 'times'} out of ${x.n}` }, `again:${x.key}`)).join('')}<p class="note">From your own answers in the last three months.</p></section>` : ''}
-    <section><h3>History</h3>${S.hist.length ? `<p class="note">${S.hist.length} ${S.hist.length === 1 ? 'session' : 'sessions'} and ${all < 3600 ? mins(all) : `${Math.floor(all / 3600)} h ${Math.floor(all % 3600 / 60)} min`} since ${date(first, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>` : ''}${groups.map((g) => `<h4>${date(g.t, long)}</h4>${g.l.map(entry).join('')}`).join('') || `<p class="note">${S.hist.length ? `Nothing ${back ? 'that' : 'this'} ${span}.` : 'Your sessions will be listed here.'}</p>`}</section>`;
+    <section><h3>History</h3>${S.hist.length ? `<p class="note">${S.hist.length} ${S.hist.length === 1 ? 'session' : 'sessions'} and ${all < 3600 ? mins(all) : `${Math.floor(all / 3600)} h ${Math.floor(all % 3600 / 60)} min`} since ${date(first, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>` : ''}${S.hist.length ? '<p class="note">Tap a session to write a line about it.</p>' : ''}${groups.map((g) => `<h4>${date(g.t, long)}</h4>${g.l.map(entry).join('')}`).join('') || `<p class="note">${S.hist.length ? `Nothing ${back ? 'that' : 'this'} ${span}.` : 'Your sessions will be listed here.'}</p>`}</section>`;
   },
   mount(el) { drawFigs(el); },
-  on: { back: () => goBack('/today'), span: (k) => { span = k; back = 0; redraw(true); }, go: (d) => { back = Math.min(0, back + +d); redraw(true); }, day: (k) => daySheet(k), again: (k) => resolveRef(k).run(), goal: (d) => { set('goal', Math.max(1, Math.min(7, S.settings.goal + +d))); redraw(true); }, rm: (id) => drop(id, () => redraw(true)) }
+  on: { back: () => goBack('/today'), span: (k) => { span = k; back = 0; redraw(true); }, go: (d) => { back = Math.min(0, back + +d); redraw(true); }, day: (k) => daySheet(k), again: (k) => resolveRef(k).run(), goal: (d) => { set('goal', Math.max(1, Math.min(7, S.settings.goal + +d))); redraw(true); }, note: (id) => jotDown(id, () => redraw(true)), rm: (id) => drop(id, () => redraw(true)) }
 };
 
 // ================================================================ SETTINGS

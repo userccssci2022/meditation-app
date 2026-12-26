@@ -72,6 +72,9 @@ export const nameSheet = (title, value, done) => sheet({ label: title, render: (
 const ok = (s) => { const v = $('input', s.el).value.trim(); if (!v) { $('input', s.el).focus(); return; } s.close(); pending?.(v); };
 let pending = null; export const askName = (t, v, f) => { pending = f; nameSheet(t, v); };
 
+/** One line about a session. Left empty, it takes the note away. */
+export const NOTE = 140;
+export function noteSheet(value, done) { const keep = (s) => { const v = $('input', s.el).value.trim().slice(0, NOTE).trim(); s.close(); done(v); }; return sheet({ label: 'Note', render: () => `<h2>A line about it</h2><p class="lead">For yourself, to read again in Activity.</p><input class="field" maxlength="${NOTE}" value="${esc(value)}" placeholder="What did you notice?" aria-label="Note" enterkeyhint="done" autocapitalize="sentences"><button class="btn" data-a="ok">Save</button>`, mount: (b, api) => { $('input', b).onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) keep(api); }; }, on: { ok: (_, s) => keep(s) } }); }
 /** Drag to reorder: rows carry data-row, handles .drag. Arrow keys work on a focused handle. */
 export function sortable(list, commit) {
   const rows = () => $$('[data-row]', list);

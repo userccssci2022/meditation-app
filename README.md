@@ -13,7 +13,7 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
 - **Sessions**: chain stretching, breathing, meditation and rest into one routine. The lock screen shows what is running and can pause it
 - **Bedtime**: Evening quiet, Before bed and any session you mark for bedtime end in the dark without a bell, and the sound fades away over 20 minutes, or as long as you choose
-- **Activity**: a week or a month at a glance, how each session left you, and what you have most often felt better after
+- **Activity**: a week or a month at a glance, how each session left you, a line of your own about it if you like, and what you have most often felt better after
 
 ## Put it online
 
