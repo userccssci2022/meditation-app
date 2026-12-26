@@ -8,9 +8,14 @@ export const MEDITATIONS = {
   kindness: { name: 'Loving-kindness', line: 'Good wishes, for others and for you', scene: 'evening', about: 'Quiet good wishes, for someone dear, for yourself, and for everyone else.' },
   walk: { name: 'Walking', line: 'Slow steps, there and back', scene: 'day', walk: true, ready: 'Find a clear path, ten steps or longer. You can lock the phone and put it in a pocket.', about: 'Slow steps on a short path, eyes open. Lock the phone, pocket it, and follow the voice.' },
   silent: { name: 'Silent sitting', line: 'Only the bell, and the room', scene: 'stone', about: 'No words, only bells. The options also let you sit with no set end.' },
+  panic: { name: 'Riding out panic', now: 'Panicky', line: 'Feet on the floor, a long breath out', scene: 'pond', hidden: true, min: 4, mix: { stream: .25, brown: .15 }, ready: 'Stay where you are. Feel your feet on the floor.', about: '' },
+  anger: { name: 'Cooling down', now: 'Angry', line: 'Before you say or send anything', scene: 'reeds', hidden: true, min: 4, mix: { rain: .35, brown: .15 }, ready: 'You do not have to answer anyone yet.', about: '' },
+  awake: { name: 'Awake at night', now: 'Can’t sleep', line: 'Company in the dark, and no bell', scene: 'night', sleep: true, hidden: true, min: 10, mix: { rain: .25, brown: .25 }, ready: 'Put the phone down. The rest is spoken.', about: '' },
   rest: { name: 'Relaxation', line: 'Lie back and let go', scene: 'night', hidden: true, about: 'A short rest to finish.' }
 };
 
+/** Short help for a hard moment: a tap on Today starts it, with its own length and sound. */
+export const NOW = Object.keys(MEDITATIONS).filter((k) => MEDITATIONS[k].now);
 export const OPEN = 180; // minutes that a sitting with no set end may last, so that one that was forgotten does end
 
 // phases: [kind, seconds, fullness at the end 0..1]. paces: what a pattern slows down to, one after another

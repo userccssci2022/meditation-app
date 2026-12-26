@@ -4,10 +4,10 @@ import { place, Place, skyIsDark } from './place.js';
 import { Figure } from './figure.js';
 import { guide, WORDS } from './guide.js';
 import { EXERCISES, EX, sideCue, ROUTINES, AREAS } from './data/exercises.js';
-import { OPEN, MEDITATIONS, PATTERNS, SOUNDS, MIXES, FLOWS, customPhases } from './data/sessions.js';
+import { OPEN, NOW, MEDITATIONS, PATTERNS, SOUNDS, MIXES, FLOWS, customPhases } from './data/sessions.js';
 import { PROGRAMMES, programme } from './data/programmes.js';
 import { DAYS, calendarFile, isTime } from './remind.js';
-import { suggest, helped, NEEDS, TIMES } from './suggest.js';
+import { suggest, helped, NEEDS, TIMES, isLate } from './suggest.js';
 import { fitRoutine, routineSeconds, breathAt, endsAsleep, STAGE_NAMES } from './engine.js';
 import { S, save, set, uid, isFav, toggleFav, week, month, streak, dayKey, exportData, importData, undoImport, eraseAll, keepWork, keptWork, DRIFTS } from './store.js';
 import * as A from './audio.js';
@@ -41,12 +41,13 @@ export const playFlow = (f) => play({ name: f.name, stages: f.stages.map(stageOf
 const playRoutine = (r) => play({ name: r.name, stages: [{ t: 'stretch', routine: r.id, items: r.items }], trans: r.trans, prep: r.prep, scene: r.scene || 'day', ref: known(allRoutines(), 'r:', r) });
 const endless = (c) => c.kind === 'silent' && !!c.open, howLong = (c) => endless(c) ? 'no set end' : c.min + ' min'; // only silence can go on for as long as you like: guided words need to know when to close
 const playSit = (c, name, ref) => play({ name: name || MEDITATIONS[c.kind].name, stages: [{ t: 'sit', kind: c.kind, bell: c.bell, ...(endless(c) ? { sec: OPEN * 60, open: true } : { sec: c.min * 60 }) }], prep: c.prep, mix: c.mix, scene: MEDITATIONS[c.kind].scene, ref: ref || 's:' + c.kind });
+const playNow = (k) => { const m = MEDITATIONS[k]; play({ name: m.name, stages: [{ t: 'sit', kind: k, sec: m.min * 60, bell: 0 }], prep: 5, mix: k === 'awake' && A.playing() ? A.currentMix() : m.mix, scene: m.scene, ref: 's:' + k }); }; // at night, the sound that is already on stays
 const playBreath = (p, m) => play({ name: patternName(p), stages: [stageOf({ t: 'breath', pattern: p, min: m })], scene: 'pond', ref: 'b:' + p });
 const resolveRef = (id) => { // favourites are stored as short references
   const [k, v] = [id[0], id.slice(2)];
   if (k === 'f') { const f = allFlows().find((x) => x.id === v); return f && { name: f.name, sub: flowSub(f), scene: f.scene || 'evening', run: () => playFlow(f) }; }
   if (k === 'r') { const r = allRoutines().find((x) => x.id === v); return r && { name: r.name, sub: moves(r), fig: pic(r), run: () => playRoutine(r) }; }
-  if (k === 's') { const m = MEDITATIONS[v]; return m && { name: m.name, sub: `Meditation, ${howLong({ ...S.sit, kind: v })}`, scene: m.scene, run: () => playSit({ ...S.sit, kind: v }) }; }
+  if (k === 's') { const m = MEDITATIONS[v]; if (m?.now) return { name: m.name, sub: `${m.line}, ${m.min} min`, scene: m.scene, run: () => playNow(v) }; return m && { name: m.name, sub: `Meditation, ${howLong({ ...S.sit, kind: v })}`, scene: m.scene, run: () => playSit({ ...S.sit, kind: v }) }; }
   if (k === 'p') { const p = S.sits.find((x) => x.id === v); return p && { name: p.name, sub: `${MEDITATIONS[p.kind].name}, ${howLong(p)}`, scene: MEDITATIONS[p.kind].scene, run: () => playSit(p, p.name, id) }; }
   if (k === 'b') return (v === 'custom' || PATTERNS[v]) && { name: patternName(v), sub: `Breathing, ${S.breath.min} min`, scene: 'pond', run: () => playBreath(v, S.breath.min) };
   if (k === 'x') return EX[v] && { name: EX[v].name, sub: EX[v].target, fig: v, run: () => exerciseSheet(v) };
@@ -81,6 +82,7 @@ export const today = {
     const sc = f.scene || 'evening'; return `<div class="hero ${skyIsDark(sc) ? 'night' : ''}">${place(sc, { live: true, wx: true })}<div class="scrim"></div><div class="herotop"><p>${day}</p><span><button class="ib" data-a="activity" aria-label="Activity">${icon('cal')}</button><button class="ib" data-a="settings" aria-label="Settings">${icon('gear')}</button></span></div><h1>${hi}</h1>${g ? '' : ask()}
     <div class="lead1">${g ? `<p class="over">${esc(f.over)}</p>` : ''}<h2>${esc(f.name)}</h2><p class="${g || f.auto ? 'say' : ''}">${esc(f.line || flowSub(f))}</p>${parts(f)}<button class="btn" data-a="begin">Begin<em>${flowMin(f)} min</em></button><div class="alt">${g ? '<button data-a="other">Something else</button><button data-a="prog">The programme</button>' : `<button data-a="choose">Choose another</button><button data-a="build:${f.id}">Adjust this one</button>`}</div></div></div><div class="paper">
     ${u ? `<section><h3>Unfinished</h3><div class="item"><button class="row" data-a="resume"><span class="th">${place(u.session.scene || 'evening')}</span><span><b>${esc(u.session.name)}</b><small>${u.session.stages.some((x) => x.open) ? `${mins(Object.values(u.credit).reduce((a, x) => a + x, 0))} so far` : clock(u.total - u.pos) + ' left'}</small></span></button><button class="ib" data-a="drop" aria-label="Dismiss">${icon('close', 20)}</button></div></section>` : ''}
+    <section class="now"><h3>Right now</h3><div>${(isLate(Date.now()) ? [...NOW].reverse() : NOW).map((k) => `<button data-a="now:${k}">${MEDITATIONS[k].now}</button>`).join('')}</div><p class="note">Starts at once. If you feel very unwell or are in danger, call for help first.</p></section>
     <section><h3>${favs.length ? 'Favourites' : 'Something shorter'}</h3>${(favs.length ? favs : quick).map(([i, o]) => line(o, (favs.length ? 'ref:' : 'quick:') + i)).join('')}</section>
     <section><h3>Day by day</h3>${line(progLine(), 'prog')}</section>
     <section class="wk"><h3>This week</h3>${weekGrass(w)}<p class="note">${days ? `${days} of ${S.settings.goal} days, ${mins(w.reduce((a, d) => a + d.sec, 0))} in all.` : 'Each session grows a stem.'}</p></section>${S.hist.length >= 10 && Date.now() - (S.seen.backup || S.hist[0].t) > 30 * 864e5 ? `<section class="bk"><p class="note">Your history lives only on this phone, and ${S.seen.backup ? 'it has been a month since the last backup' : 'there is no backup of it yet'}.</p><button class="text" data-a="backup">Back up now</button></section>` : ''}</div>`;
@@ -88,7 +90,7 @@ export const today = {
   on: {
     backup: async () => { await backup(); redraw(true); }, activity: () => go('/activity'), settings: () => go('/settings'), begin: () => { const f = offer; mood = {}; playFlow(f); }, build: (id) => go('/build/' + id), ref: (i) => resolveRef(i).run(), drop: () => { const sec = settle(); redraw(); if (sec) toast(`${mins(sec)} kept in your history`); }, resume: () => { const u = unfinished(); if (u) play(u.session, { at: u.pos, credit: u.credit }); },
     need: (k) => { pick = null; mood = { need: k }; forNow(); buzz(); redraw(); refocus('.ask button'); }, time: (t) => { mood.min = +t; buzz(); redraw(); refocus('.lead1 .btn'); }, unmood: () => { mood = {}; redraw(); refocus('.ask button'); }, other: () => { aside = offer.id; forNow(); redraw(true); }, prog: () => go('/programme' + (S.prog.at[S.prog.active] ? '/' + S.prog.active : '')),
-    quick: (i) => i === 'b:gentle' ? playBreath('gentle', 3) : i === 's:body' ? playSit({ ...S.sit, kind: 'body', min: 10 }) : resolveRef(i).run(),
+    now: (k) => playNow(k), quick: (i) => i === 'b:gentle' ? playBreath('gentle', 3) : i === 's:body' ? playSit({ ...S.sit, kind: 'body', min: 10 }) : resolveRef(i).run(),
     choose: () => sheet({ label: 'Combined sessions', tall: true, mount: drawFigs, render: () => `<h2>Combined sessions</h2><p class="lead">Stretching, breathing and sitting in one unbroken run.</p>${allFlows().map((f) => line({ name: f.name, sub: flowSub(f), scene: f.scene || 'evening' }, 'pick:' + f.id, heart('f:' + f.id))).join('')}<button class="btn ghost" data-a="new">${icon('plus', 20)} Build a new one</button>`, on: { pick: (id, s) => { pick = id; mood = {}; forNow(); s.close(); redraw(); $('.view')?.scrollTo({ top: 0, behavior: 'smooth' }); }, new: (_, s) => { s.close(); go('/build/new'); }, fav: (id, s, b) => { favAct(id, b); redraw(); } } })
   }, mount: drawFigs
 };
