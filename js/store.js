@@ -6,12 +6,12 @@ import { clear as clearDiary } from './diary.js';
 const KEY = 'still.v2';
 export const DRIFTS = [0, 10, 20, 30, 45, 60]; // minutes that the sound goes on after a bedtime sitting, fading
 export const DEFAULTS = {
-  settings: { theme: 'sage', look: 'auto', voice: true, guidance: 'full', voiceVol: .9, voiceSrc: 'studio', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, drift: 20, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all' },
+  settings: { theme: 'sage', look: 'auto', voice: true, guidance: 'full', voiceVol: .9, voiceSrc: 'studio3', master: .9, breathCue: 'bowl', breathVoice: false, guide: 'tide', chime: 'bowl', chimeVol: .8, prep: 8, trans: 7, battery: false, motion: 'auto', wake: true, goal: 5, autoSound: true, drift: 20, haptic: true, text: 'auto', skin: 'c', wear: 'theme', remindAt: '20:00', remindDays: 'all' },
   shape: {}, mix: {}, mixes: [], routines: [], flows: [], sits: [], favs: [], hist: [],
-  sit: { kind: 'mindful', min: 10, bell: 0, prep: 10 }, breath: { pattern: 'gentle', min: 3 }, custom: { i: 4, h1: 0, o: 6, h2: 0 }, seen: {}, turns: {}, prog: { active: '', paused: false, at: {} }
+  sit: { kind: 'mindful', min: 10, bell: 0, prep: 10 }, breath: { pattern: 'gentle', min: 3 }, custom: { i: 4, h1: 0, o: 6, h2: 0 }, seen: { luna: 1 }, turns: {}, prog: { active: '', paused: false, at: {} }
 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
-const fill = (d) => { const o = clone(DEFAULTS); for (const k in d) o[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && !['mix', 'shape'].includes(k) ? { ...o[k], ...d[k] } : d[k]; return o; };
+const fill = (d) => { const o = clone(DEFAULTS); for (const k in d) o[k] = d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && !['mix', 'shape'].includes(k) ? { ...o[k], ...d[k] } : d[k]; if (d.settings?.voiceSrc === 'studio' && !d.seen?.luna) o.settings.voiceSrc = 'studio3'; return o; }; // the higher voice was the default before Luna, and was saved whether or not it had been picked: it changes once
 
 // ---- what may be stored. Anything else goes back to its default or is left out, so a damaged or foreign backup can never keep a screen from opening
 const CHOICE = { theme: ['sage', 'clay', 'mist', 'stone'], look: ['auto', 'light', 'dark'], guidance: ['full', 'less'], voiceSrc: ['studio', 'studio2', 'studio3', 'device'], breathCue: ['bowl', 'air', 'off'], guide: ['tide', 'leaves'], chime: ['bowl', 'bright', 'temple', 'glass', 'wood', 'none'], motion: ['auto', 'reduce'], text: ['auto', '1', '1.12', '1.25'], skin: ['a', 'b', 'c', 'd', 'e'], wear: ['theme', 'sea', 'rust', 'plum', 'ink'], remindDays: DAYS.map((d) => d[0]), drift: DRIFTS };
