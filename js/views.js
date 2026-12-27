@@ -285,6 +285,7 @@ export const sound = {
     <div class="layers">${layersHTML()}<button class="tile" data-a="mixes">${icon('mixes', 26)}<b>Mixes</b></button><button class="tile" data-a="timer">${icon('timer', 26)}<b id="slp">${timerText()}</b></button><button class="tile" data-a="stop" id="stopb">${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b></button></div>`;
   },
   mount(el) { const sync = () => { markMixes(el); const on = A.playing(); $('#stopb', el).innerHTML = `${icon(on ? 'stop' : 'play', 26)}<b>${on ? 'Stop' : 'Play'}</b>`; goWhere(el); if (!on) refade(); }; wireLayers(el, sync); centreMix(el); },
+  leave() { document.body.classList.remove('listening'); }, // a swipe back leaves the landscape without the tap that ends it, and the tabs would stay hidden on every page
   on: {
     mix: (id) => { loadMix(id); redraw(true); centreMix($('.view:not(.bye)')); }, mixes: () => mixesSheet(), timer: () => timerSheet(), quiet: () => listen(),
     stop: () => { if (A.playing()) A.stopMix(2.5); else { const m = Object.keys(S.mix).length ? S.mix : MIXES[0].layers; A.setMix(m, 2.5); S.mix = { ...m }; save(); } refade(); redraw(true); }
