@@ -15,9 +15,11 @@ const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
 const ang = (p, q) => Math.atan2(q[0] - p[0], -(q[1] - p[1])) / R;
 const near = (a, ref) => { while (a - ref > 180) a -= 360; while (a - ref < -180) a += 360; return a; };
 
+const SOFT = 1.2;
 function ik(root, target, l1, l2, bend) {
   const dx = target[0] - root[0], dy = target[1] - root[1];
-  const d = Math.min(Math.max(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5), l1 + l2 - 0.2);
+  let d = Math.max(Math.hypot(dx, dy), Math.abs(l1 - l2) + 0.5);
+  const far = l1 + l2 - 0.2 - SOFT; if (d > far) d = far + SOFT * (1 - Math.exp((far - d) / SOFT)); // a limb straightens gently: a hard stop here snaps the elbow or the knee
   const base = Math.atan2(dx, -dy) / R;
   const a = Math.acos((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)) / R;
   const a1 = base + bend * a, k = add(root, dir(a1, l1)), e = add(root, dir(base, d));
@@ -75,7 +77,7 @@ function solve(p0, view) {
   return J;
 }
 
-function blend(a0, b0, t, view, A, B) {
+function blend(a0, b0, t, view, A, B, short) { // short: turn joints the short way, for two poses that are close together
   const a = { ...DEF, ...a0 }, b = { ...DEF, ...b0 }, o = { s: {} };
   for (const k of ['lo', 'up', 'nk', 'hd', 'turn', 'dip', 'shr', 'sw']) o[k] = lerp(a[k], b[k], t);
   if (a.bel !== undefined) o.bel = lerp(a.bel, b.bel, t);
@@ -88,7 +90,7 @@ function blend(a0, b0, t, view, A, B) {
       const ta = pos(A, a[k]), tb = pos(B, b[k]);
       o[k] = same ? { ...a[k], off: mix(a[k].off || [0, 0], b[k].off || [0, 0], t) } : { to: mix(ta, tb, t), b: a[k].b };
       const key = k[0] === 'a' ? 'h' : 'f'; if (a[k][key] !== undefined && b[k][key] !== undefined) o[k][key] = lerp(a[k][key], b[k][key], t);
-    } else o[k] = [0, 1, 2].map((i) => { const x = A['A_' + k][i]; return lerp(x, (isIK(b[k]) || isIK(a[k])) ? near(B['A_' + k][i], x) : B['A_' + k][i], t); });
+    } else o[k] = [0, 1, 2].map((i) => { const x = A['A_' + k][i]; return lerp(x, (short || isIK(b[k]) || isIK(a[k])) ? near(B['A_' + k][i], x) : B['A_' + k][i], t); });
   }
   const j = (b.at || ['ankF', 160])[0], anchor = (a.at || ['ankF'])[0] === j ? j : j;
   const yFixed = (a.at || [])[2] !== undefined || (b.at || [])[2] !== undefined;
@@ -98,8 +100,18 @@ function blend(a0, b0, t, view, A, B) {
 }
 const pos = (J, l) => typeof l.to === 'string' ? add(J[l.to], l.off || [0, 0]) : l.to;
 
+// The joints at k along a pose list. A pose in the middle is passed on a curve, so nothing changes speed or direction all at once there.
+function along(S, Js, k, view) {
+  const n = Js.length - 1; if (n < 1) return Js[0];
+  k = Math.min(Math.max(0, k), n); const at = (x) => { const i = Math.min(Math.floor(x), n - 1), t = x - i; return t < 1e-4 ? [S.p[i], Js[i]] : t > 1 - 1e-4 ? [S.p[i + 1], Js[i + 1]] : solved(blend(S.p[i], S.p[i + 1], t, view, Js[i], Js[i + 1])); };
+  const solved = (p) => [p, solve(p, view)], w = S.loop ? .5 : .2, i = Math.round(k), u = (k - i + w) / (2 * w);
+  if ((S.flow && !S.loop) || (!S.loop && (i === 0 || i === n)) || u <= 0 || u >= 1) return at(k)[1]; // other flows come to rest at every pose
+  const wrap = (x) => x < 0 ? x + n : x > n ? x - n : x, [p, P] = at(wrap(i - w * (1 - u))), [q, Q] = at(wrap(i + w * u));
+  return solve(blend(p, q, u, view, P, Q, true), view);
+}
+
 // ---- drawing -------------------------------------------------------------
-const f1 = (n) => n.toFixed(1);
+const f1 = (n) => n.toFixed(2); // a tenth of a unit is half a pixel on a phone: in a slow movement every point then jumps by itself and the figure trembles
 // centreline through joints with softened corners; each sample carries u (0..bones)
 function line(pts, soft = 8) {
   const out = [];
@@ -118,15 +130,22 @@ const width = (prof, u) => {
   for (let i = 0; i < prof.length - 1; i++) if (u <= prof[i + 1][0]) { let t = Math.max(0, (u - prof[i][0]) / (prof[i + 1][0] - prof[i][0])); t = t * t * (3 - 2 * t); return lerp(prof[i][1], prof[i + 1][1], t); }
   return prof[prof.length - 1][1];
 };
+// The part of a centreline between two values of u, cut exactly there, so that its ends do not hop from sample to sample as a limb changes length.
+const cut = (cl, from, to) => {
+  const out = [], end = (a, b, u) => { const t = (u - a[2]) / (b[2] - a[2]); return [...mix(a, b, t), u]; };
+  cl.forEach((q, i) => { const p = cl[i - 1]; if (p && p[2] < from && q[2] > from) out.push(end(p, q, from)); if (q[2] >= from && q[2] <= to) out.push(q); if (p && p[2] < to && q[2] > to) out.push(end(p, q, to)); });
+  return out;
+};
 // Offset outline with rounded ends. opts: from/to (u range), k (width scale), side/shift (push across the limb, for shading and muscle areas)
 function tube(cl, prof, o = {}) {
   const { from = -1, to = 99, k = 1, shift = 0, taper = false } = o;
-  const c = cl.filter((q) => q[2] >= from && q[2] <= to); if (c.length < 2) return '';
-  const n = c.length, Lp = [], Rp = [], W = [], C = [];
+  const c = cut(cl, from, to); if (c.length < 2) return '';
+  const n = c.length, run = [0]; for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]));
+  const Lp = [], Rp = [], W = [], C = [];
   for (let i = 0; i < n; i++) {
     const a = c[Math.max(0, i - 1)], b = c[Math.min(n - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const nx = (b[1] - a[1]) / l, ny = -(b[0] - a[0]) / l;
-    const w0 = width(prof, c[i][2]); let w = w0 * k; if (taper) w *= Math.sqrt(Math.max(.05, Math.sin(Math.PI * (i + .6) / (n + .2))));
+    const w0 = width(prof, c[i][2]); let w = w0 * k; if (taper) w *= Math.sqrt(Math.max(.05, Math.sin(Math.PI * lerp(.07, .93, run[i] / (run[n - 1] || 1)))));
     const x = c[i][0] + nx * w0 * shift, y = c[i][1] + ny * w0 * shift;
     C.push([x, y]); W.push(w); Lp.push([x + nx * w, y + ny * w]); Rp.push([x - nx * w, y - ny * w]);
   }
@@ -157,15 +176,15 @@ function parts(J, view, spec) {
     const far = side && k === 'F' ? ' far' : '';
     const fa = J['A_l' + k][2], heel = add(J['ank' + k], dir(fa, side ? -4.5 : -1)), fc = line([heel, J['toe' + k]]);
     add1('skin' + far, tube(line([mix(J['kne' + k], J['ank' + k], .75), J['ank' + k]]), [[0, 4.1], [1, 3.9]]) + tube(fc, P.foot));
-    add1('leg' + far, tube(legC[k], P.leg, { to: 1.86 }));
-    add1('shade', tube(legC[k], P.leg, { to: 1.84, k: .42, shift: side ? -.5 : (k === 'N' ? -.5 : .5) }));
+    add1('leg' + far, tube(legC[k], P.leg, { to: 1.77 }));
+    add1('shade', tube(legC[k], P.leg, { to: 1.77, k: .42, shift: side ? -.5 : (k === 'N' ? -.5 : .5) }));
     glow('l' + k, legC[k], P.leg);
   };
   const arm = (k) => {
     const far = side && k === 'F' ? ' far' : '';
     add1('skin' + far, tube(armC[k], P.arm) + tube(line([J['wri' + k], J['han' + k]]), P.hand));
     add1('shade', tube(armC[k], P.arm, { from: .3, k: .4, shift: side ? -.5 : (k === 'N' ? -.45 : .45) }));
-    add1('top' + far, tube(armC[k], P.arm, { to: .42, k: 1.17 }));
+    add1('top' + far, tube(armC[k], P.arm, { to: .37, k: 1.17 }));
     glow('a' + k, armC[k], P.arm);
   };
   const glow = (key, cl, prof) => { for (const m of spec.m || []) if (m[0] === key) glowAt(cl, prof, m); };
@@ -229,7 +248,7 @@ export class Figure {
   constructor(el, id, { mirror = false, at = null } = {}) {
     this.el = el; this.id = id; this.spec = POSES[id]; this.view = this.spec.v || 'side';
     this.J = this.spec.p.map((p) => solve(p, this.view));
-    this.raf = 0; this.mode = 'demo'; this.cx = 160; this.sw = 128;
+    this.raf = 0; this.mode = 'demo'; this.t = 0; this.cx = 160; this.sw = 128;
     this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.svg.setAttribute('viewBox', this.spec.vb || this.box()); this.svg.setAttribute('class', 'fig'); this.svg.setAttribute('aria-hidden', 'true'); this.svg.setAttribute('preserveAspectRatio', 'xMidYMax meet');
     el.replaceChildren(this.svg);
@@ -248,8 +267,7 @@ export class Figure {
   setMirror(m) { this.svg.style.transform = m ? 'scaleX(-1)' : ''; }
   // k: 0..n-1 position along the pose list
   frame(k) {
-    const n = this.J.length - 1, i = Math.min(Math.max(0, Math.floor(k)), Math.max(0, n - 1)), t = k - i, S = this.spec;
-    const J = n < 1 ? this.J[0] : (Math.abs(t) < 1e-4 ? this.J[i] : solve(blend(S.p[i], S.p[i + 1], t, this.view, this.J[i], this.J[i + 1]), this.view));
+    const S = this.spec, J = along(S, this.J, k, this.view);
     const list = parts(J, this.view, S);
     if (!this.paths || this.paths.length !== list.length) {
       const top = (S.props || []).some((p) => p[0] === 'topmat');
@@ -260,21 +278,23 @@ export class Figure {
     if (this.strapEl) this.strapEl.setAttribute('d', strapPath(J, S.strap));
     this.k = k;
   }
-  // t seconds into the current mode → pose position. demo: move in, hold, return. hold: settle and breathe. flow: keep cycling.
-  posAt(t, mode) {
+  // t seconds into the current mode → pose position. demo: move in, hold, return. hold: settle (from wherever the figure is) and breathe. flow: keep cycling.
+  posAt(t, mode, from = 0) {
     const S = this.spec, n = this.J.length - 1, per = S.per || 3.2;
     if (n < 1) return 0;
     if (S.loop) return (t / per) % n; // a circle: the last pose is the first one again
     if (S.flow) {
       const c = (t / per) % (2 * n); const x = c > n ? 2 * n - c : c; const i = Math.min(n - 1, Math.floor(x)); return i + sine(x - i);
     }
-    if (mode === 'hold') { const x = Math.min(1, t / 2.4); return n * ease(x) - .035 * (1 - Math.cos(Math.max(0, t - 2.4) * .9)) * .5; }
+    if (mode === 'hold') { const x = Math.min(1, t / 2.4); return lerp(from, n, ease(x)) - .035 * (1 - Math.cos(Math.max(0, t - 2.4) * .9)) * .5; }
     const go = 2.2 + .7 * (n - 1), c = t % (2 * go + 3.3); // rest at the start, move in, hold, return
     if (c < 1.1) return 0; if (c < 1.1 + go) return n * ease((c - 1.1) / go); if (c < 3.3 + go) return n; return n * (1 - ease((c - 3.3 - go) / go));
   }
-  play(mode = 'demo', { fps = 36, from = null } = {}) {
-    this.stop(); this.mode = mode; const t0 = performance.now(); let last = 0; const gap = 1000 / fps - 2;
-    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < (mode === 'hold' && now - t0 > 2600 ? 80 : gap)) return; last = now; this.frame(this.posAt(Math.max(0, now - t0) / 1000, mode)); };
+  // on: carry on from where the figure is, instead of starting again
+  // Movement that goes on for minutes is drawn 30 times a second, because 60 costs about a quarter more power. Only the short way into a hold gets 60.
+  play(mode = 'demo', { fps = 36, on = false } = {}) {
+    this.stop(); const from = on ? Math.min(this.k, this.J.length - 1) : 0, t0 = performance.now() - (on && mode === 'demo' && this.mode === 'demo' ? this.t * 1000 : 0); this.mode = mode; let last = 0; const gap = 1000 / fps - 2;
+    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < (mode === 'hold' && now - t0 > 2600 ? 80 : gap)) return; last = now; this.t = Math.max(0, now - t0) / 1000; this.frame(this.posAt(this.t, mode, from)); };
     this.raf = requestAnimationFrame(loop);
   }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
@@ -282,6 +302,5 @@ export class Figure {
 export const lastPose = (id) => POSES[id].p.length - 1;
 /** Joint positions at k along an exercise's pose list, without drawing anything (tests/figure.test.mjs). */
 export function jointsAt(id, k) {
-  const S = POSES[id], view = S.v || 'side', i = Math.min(Math.floor(k), S.p.length - 1), A = solve(S.p[i], view); if (k === i) return A;
-  return solve(blend(S.p[i], S.p[i + 1], k - i, view, A, solve(S.p[i + 1], view)), view);
+  const S = POSES[id], view = S.v || 'side'; return along(S, S.p.map((p) => solve(p, view)), k, view);
 }
