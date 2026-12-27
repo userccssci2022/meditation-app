@@ -12,5 +12,6 @@ function look() {
 }
 /** The page itself never shows a scroll: everything you see is pinned to the window. */
 const nudge = () => { if (document.activeElement?.matches('input')) return; scrollTo(0, 2); setTimeout(() => { scrollTo(0, 0); look(); }, 100); };
-function watch() { due.forEach(clearTimeout); wide = innerWidth; look(); due = [[500, nudge], [1000, nudge], [1300, () => state('strip')], [3000, nudge], [6000, nudge]].map(([t, f]) => setTimeout(() => missing() && f(), t)); }
+/** Each step looks again even when nothing is missing, so the tabs, hidden until the size is known, never wait for a resize event that does not come. */
+function watch() { due.forEach(clearTimeout); wide = innerWidth; look(); due = [[500, nudge], [1000, nudge], [1300, () => state('strip')], [3000, nudge], [6000, nudge]].map(([t, f]) => setTimeout(() => missing() ? f() : look(), t)); }
 export function start() { if (!root.dataset.app) return; watch(); addEventListener('resize', () => innerWidth === wide ? look() : watch()); addEventListener('focusout', () => setTimeout(() => { if (scrollY && !document.activeElement?.matches('input')) scrollTo(0, 0); }, 300)); document.addEventListener('visibilitychange', () => { if (!document.hidden) watch(); }); }
