@@ -10,7 +10,7 @@ Stretching, breathing, meditation and ambient sound in one calm place. A Progres
 - **Reminder**: a repeating event for the phone's own calendar, since a web app without a server cannot ring
 - **Meditate**: mindfulness, body scan, morning, evening, stress release, loving-kindness, walking and silent, from 1 minute up, or silence with no set end. If you sit on after the bell, that time can be added. Each guided kind has three scripts that take turns, spoken in full or with less guidance: only the main lines, a minute or more apart
 - **Sound**: 13 layers you can blend, place around you (level, distance, left and right, variation: hold a layer), save as mixes and carry through any session. The timer fades to silence even with the screen locked
-- **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, two recorded voices, haptic taps
+- **Yours**: colour theme, light or dark, text size, the figure's skin and clothes, three recorded voices, haptic taps
 - **Sessions**: chain stretching, breathing, meditation and rest into one routine. The lock screen shows what is running and can pause it
 - **Bedtime**: Evening quiet, Before bed and any session you mark for bedtime end in the dark without a bell, and the sound fades away over 20 minutes, or as long as you choose
 - **Activity**: a week or a month at a glance, how each session left you, a line of your own about it if you like, and what you have most often felt better after
@@ -29,7 +29,7 @@ You can leave out `tools/`, `tests/` and the `.md` files. Keep `sw.js` and `mani
 
 1. Open the address in **Safari**.
 2. Share → **Add to Home Screen** → Add.
-3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 28 MB; the lower voice or Luna adds about 15 MB the first time you choose it). Settings says "Everything is saved" when it can run offline.
+3. Open STILL from the Home Screen while online and leave it open briefly. It saves the sounds and voice (about 44 MB with Luna, the usual voice; the lower voice takes about the same). Settings says "Everything is saved" when it can run offline.
 
 The Home Screen app and the Safari tab may keep separate data. Use Settings → Your data to move it, and make a backup now and then, because clearing website data removes your history.
 
