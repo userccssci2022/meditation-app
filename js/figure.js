@@ -291,9 +291,10 @@ export class Figure {
     if (c < 1.1) return 0; if (c < 1.1 + go) return n * ease((c - 1.1) / go); if (c < 3.3 + go) return n; return n * (1 - ease((c - 3.3 - go) / go));
   }
   // on: carry on from where the figure is, instead of starting again
-  play(mode = 'demo', { fps = 60, on = false } = {}) {
-    this.stop(); const from = on ? Math.min(this.k, this.J.length - 1) : 0, t0 = performance.now() - (on && mode === 'demo' && this.mode === 'demo' ? this.t * 1000 : 0); this.mode = mode; let last = 0; const gap = 1000 / fps - 4;
-    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < (mode === 'hold' && now - t0 > 2600 ? Math.max(gap, 46) : gap)) return; last = now; this.t = Math.max(0, now - t0) / 1000; this.frame(this.posAt(this.t, mode, from)); };
+  // Movement that goes on for minutes is drawn 30 times a second, because 60 costs about a quarter more power. Only the short way into a hold gets 60.
+  play(mode = 'demo', { fps = 36, on = false } = {}) {
+    this.stop(); const from = on ? Math.min(this.k, this.J.length - 1) : 0, t0 = performance.now() - (on && mode === 'demo' && this.mode === 'demo' ? this.t * 1000 : 0); this.mode = mode; let last = 0; const gap = 1000 / fps - 2;
+    const loop = (now) => { this.raf = requestAnimationFrame(loop); if (now - last < (mode === 'hold' && now - t0 > 2600 ? 80 : gap)) return; last = now; this.t = Math.max(0, now - t0) / 1000; this.frame(this.posAt(this.t, mode, from)); };
     this.raf = requestAnimationFrame(loop);
   }
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
